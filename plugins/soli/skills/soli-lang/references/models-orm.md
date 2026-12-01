@@ -208,6 +208,41 @@ itself created.
 Also documented (unverified): `has_one`, `has_and_belongs_to_many`,
 `{"class_name": "User", "foreign_key": "author_id"}`, `includes_count`.
 
+## Row-level multi-tenancy: tenant_owned (main after 2.44.2)
+
+One collection holds every customer, a `customer_id` per row. Declare it and
+Soli refuses, at run time, a query on the model that does not name one tenant:
+
+```soli
+module TenantOwned
+  included do
+    tenant_owned("customer_id")
+    validates("customer_id", {"presence": true})
+    scope("for_customer", fn(customer_id) { this.where({"customer_id": customer_id}) })
+  end
+end
+```
+
+- Scoped (runs): an equality on the field as an AND term anywhere in the
+  chain — `where({"customer_id": id, …})`, `where("doc.customer_id == @c AND …",
+  {"c": id})`, the scope, `find_by("customer_id", id)`. A nil, a list of
+  tenants, or an OR (`doc.customer_id == @c OR doc.public == true`) is refused.
+- Refused (raises `Action.find is not scoped to a tenant: …`): `Model.find(key)`,
+  `find_by("_key", k)`, `Model.all`, `Model.count`, `where({...})` without the
+  field — on every terminal (`.all`, `.first`, `.count`, `.each`, `for`,
+  `delete_all`, `update_all`…), class bulk methods, `grouped`, and `@sdbql`
+  blocks scanning the collection without `FILTER v.customer_id == …`.
+- Read by key: `Action.find_in(customer_id, key)` (404 on another tenant's key),
+  or `Action.for_customer(id).find(key)` / `.find_by(field, value)` on a chain.
+  `record.reload`, instance `save` / `update` / `delete`, `Model.create` and
+  relations of a loaded record (`plan.actions`) are not checked.
+- Crossing tenants is explicit, with a non-blank reason (traced in the dev
+  bar's queries): `Action.across_tenants("job reloads a record its customer
+  created").find(key)`, or `across_tenants("hourly sync") do … end` for every
+  query inside, `@sdbql` included. Write by key: `find_in(…).update({…})`.
+- `SOLI_TENANT_GUARD=raise` (default, also in production) / `log` (runs, prints
+  `[tenant-guard]` with the action) / `off`. Lint: `security/tenant-scope`.
+
 ## grouped — one round-trip for several reads
 
 ```soli
