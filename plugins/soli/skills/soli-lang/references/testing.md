@@ -23,6 +23,18 @@ action is callable from a spec — except a controller file whose top-level
 `def` is named like a spec-client function (`get`, `post`, `delete`…), which
 is skipped so it cannot replace it.
 
+**Rows outlive their spec file.** Within a run, each worker's database is
+emptied at the start and the end, not between files: a spec sees every row the
+files run before it on its worker left. A spec that asserts a page lists "only
+X", or counts rows, can pass alone and fail in the suite, and a page that
+renders every row (once per row of another list) grows with the suite — one
+app's directory page reached 1.2 GB of HTML mid-suite, 47 KB alone. Create the
+records a spec needs and scope assertions to them. After 2.45.1,
+`SOLI_TEST_TRUNCATE_EACH_FILE=1` empties the worker's database after each file
+(slower: one 447-file suite 117 s → 147 s), the summary prints the runner's
+peak memory and the spec files that held 256 MB or more, and a response of
+10 MB or more is listed under its file (`⚠ GET /owners answered 388.2 MB`).
+
 A fresh app (since 2.35.0) ships specs for what `soli new` wrote — home
 controller, application helper, `authenticate` middleware, the `--eui` counter
 — and scaffolds bring a passing controller spec: `soli test` starts at 100%.
