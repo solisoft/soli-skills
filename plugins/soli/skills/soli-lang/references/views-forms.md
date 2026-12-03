@@ -25,9 +25,9 @@ Untrusted HTML through `<%-` must go through `sanitize_html(...)` first
 Controller `@fields` are readable as `@title` or bare `title` (verified both).
 Partials and layouts see them too. `@x ?? "fallback"` works for missing ones.
 
-In production (`soli serve` without `--dev`) views compile to the VM; a
-layout, a template too small to gain from it, and a view the VM fails on
-render on the interpreter instead. `SOLI_ENGINE_LOG=1 soli serve .` names each
+In production (`soli serve` without `--dev`) views, and layouts since 2.47,
+compile to the VM; a template too small to gain from it, and one the VM fails
+on, render on the interpreter instead. `SOLI_ENGINE_LOG=1 soli serve .` names each
 one once on stderr with the reason (`[soli engine] view 'posts/_post.html.slv'
 renders on the interpreter: too small to gain from the VM`), and the view
 helpers that run there (`view helper 'x' runs on the interpreter: …`).
