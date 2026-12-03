@@ -85,8 +85,9 @@ soli serve . -d                     # daemonize (soli.pid / soli.log)
   transaction, `grouped`, a render or a `stream` block; the SQL adapters
   (Postgres/MySQL/SQLite) still block. `SOLI_WORKER_CONCURRENCY` (default 32) caps requests per worker.
 
-Default port 5011. `before_action` hooks are wired at startup: restart after
-changing them, even under `--dev` (per docs).
+Default port 5011. Under `--dev` a changed `before_action` applies at the next
+request. A hook is a function written in place (`fn(req) { … }`, `fn(req) … end`,
+`|req| { … }`); `this.before_action = guard` refuses to boot.
 
 ## Generators
 

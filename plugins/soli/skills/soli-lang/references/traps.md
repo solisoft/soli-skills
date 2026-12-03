@@ -32,6 +32,7 @@
 |---|---|
 | In an `if`/`unless`/`elsif`/`while`/`for`/`match` head a `{` with no `\|` after it is the statement's brace body, so `if xs.map { 5 }.length > 0` is a parse error (a `{ \|x\| … }` block works there since card #657) | give the block a parameter: `{ \|x\| … }` |
 | A zero-arg method that is not auto-called prints `<method array.tally>` | add `()`: `xs.tally()` |
+| `return` inside `xs.each do … end` to leave the method | `for x in xs … return x … end`, or `.find { }` / `.any? { }` | it leaves the block only, and `each` drops the value (`soli lint`: `smell/return-in-block`) |
 | Brace-less `fn(x) x * 2` / `\|x\| x * 2` on its own line swallows the next statements | always `fn(x) { x * 2 }` |
 | Last line of a method starting with `fn(` is read as a named declaration (parse error) | `return fn(x) { … }` |
 | `def name` without parens whose first body line starts with `(` | `def name()` |
