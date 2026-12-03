@@ -76,7 +76,7 @@ xs.pop                # returns the last element
 xs.take(2) / xs.drop(2)
 [1, 2, 3, 4].slice(1, 2)   # [2]  — (start, end-exclusive)
 xs.find { |x| x > 2 }
-xs.any? { |x| x > 3 }      # any?/all?/none? need a block
+xs.any? { |x| x > 3 }      # any?/all?/none?/one? without a block: since 3.0 (before, a bare `xs.any?` is the method, always true)
 xs.count { |x| x > 1 }
 xs.select { |x| x > 1 } / xs.reject { |x| x > 1 }   # select == filter
 xs.sort_by { |x| -x }
