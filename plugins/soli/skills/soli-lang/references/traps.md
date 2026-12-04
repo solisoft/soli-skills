@@ -5,7 +5,7 @@
 | You'd write | Soli | What happens otherwise |
 |---|---|---|
 | `raise "x"` / `raise("x")` | `throw "x"` | `Undefined variable 'raise'` |
-| `(1..50).map` for 1–50 | `(1..51).map` | ranges exclude the end; `1...3` is a parse error |
+| `0..xs.length` for the indexes | `0...xs.length` | since 3.0 `a..b` includes `b` (as in Ruby), so the last index is past the end; `soli lint` reports it as `smell/range-end`. On 2.x `a..b` excluded `b` and `...` did not parse |
 | `10 / 3 # => 3.33` | `10.to_f / 3` | Int / Int is integer division (`3`) |
 | `xs.reduce(0) { \|a, x\| a + x }` | `xs.reduce(fn(acc, x) acc + x, 0)` | "reduce expects a function argument" |
 | `xs.reduce(fn(acc) …, 0)` expecting `acc` | `fn(acc, x)` | a one-parameter reduce callback gets the `[acc, x]` pair |
@@ -42,7 +42,7 @@
 | In a `def` (or a block inside it), a bare assignment rebinds a top-level variable only if it was bound before the `def` was defined; one bound later — further down, in another file, by a spec run earlier — leaves the `def`'s locals alone (main after 2.45.0). Before, the tree-walker (`soli test`, `--dev`) let any top-level binding win: two methods assigning `current` shared it once some code had left a top-level `current` (a spec passing alone, failing in the suite) | keep state across calls in a field, a static field or `Cache`; don't rely on a method rebinding a top-level variable |
 | A local named after a builtin (`options = …`, `stream = …` in a method, lambda or block) is a plain local on both engines — the builtin is fine outside the body — but calling `options(…)` in that same scope reaches the local; `soli lint` flags it as `smell/shadowed-builtin`. At the file's top level the assignment rebinds the builtin for the whole program, and `soli check` refuses it ("assigns a String to the builtin page_url()") | rename the local (`route_options`, `items`), or `let options = …` to shadow on purpose |
 | A local named after a `def` of the same file (`helper = 5` inside another def or a method): both engines rebind the global function, so a later `helper()` is "Cannot call non-function value"; `soli check` refuses it ("assigns a Int to the function helper() this file defines") | rename the local, or `let helper = …` to shadow |
-| Truthiness: `0`, `""`, `[]`, `{}` are falsy, `0.0` is truthy; `x \|\| d` replaces 0/"" | `x ?? d` for nil-only defaults |
+| Since 3.0 only `nil` and `false` are falsy: `if xs.length`, `if name`, `unless count` no longer fail on `0` or `""` (2.x made `0`, `""`, `[]`, `{}` falsy) | `xs.any?`, `name.present?`, `count > 0`; `x.blank? ? d : x` for a blank default |
 | `HTTP.get` / `get_json` raise on non-2xx | `HTTP.request(...)["status"]` to branch |
 | `params.keys` / `body.length` on a hash you did not build (params, JSON) | `params.keys()` / `body.length()`, or brackets — a bare read answers a key of that name first |
 | `super.m()` inside a block of a method (`xs.map { … super.m(x) … }`) raises "super used outside of a subclass method" on the VM (scripts, `soli serve`); `--tree` works | call super before the block (`doubled = super.m(x)`) and use the local in the block |
@@ -57,7 +57,7 @@
 | `Model.find(id)` raises → 404 | never nil-check after it; `find_by`/`first_by` for nil |
 | `before_*` callback whose value is `false` aborts the save (`@flag \|\|= false` as last line!) | end callbacks with `true` |
 | `record.update(attrs)` skips callbacks | assign fields, then `record.save` |
-| `_errors` is `nil` after a good `create` but `[]` after a good `save`/`update` (both falsy: `if record._errors` works; the app CLAUDE.md wrongly calls `[]` truthy) | `_errors.length > 0` is the explicit form |
+| `_errors` is `nil` after a good `create`, `save`, `update` or `valid?` (3.0; 2.x left `[]` after `save`/`update`, falsy there, truthy now) | `if record._errors` works on 3.0; `record.errors.empty?` on any version |
 | `.exists`, `.pluck`, `.sum(...)` return a QueryBuilder (always truthy) | `.exists.first`, `.pluck("f").all`, `.sum("f").first` |
 | A misspelled validation option (`"presense"`) stops the app/test server from booting | read the boot error |
 | `resources("posts")` routes DELETE to `destroy`; scaffold writes `delete` | keep action names in sync with `soli routes` |
@@ -81,6 +81,26 @@
 | A helper in `app/helpers` calls a function only views have: `substring(...)`, `t(...)`, `l(...)`, `datetime_format(...)`, `public_path(...)`, `number_with_delimiter(...)`, `paginate(...)`, `component(...)`, `form_with`/`csrf_field`/`button_to`, a route helper (`posts_path()`) — "Cannot call non-function value", 500 | string methods (`text.substring(0, 3)`, `text.upcase`), or compute the value in the view and pass it in |
 | In an app made by `soli new` up to 2.29.3, the starter `truncate_text(...)` (when it cuts) and `capitalize(...)` answer 500 | replace their bodies: `return text if len(text) <= length` then `text.substring(0, length - len(suffix)) + suffix`; `text.substring(0, 1).upcase + text.substring(1, len(text))` |
 
+## Changed in 3.0 (breaking; `www/docs/upgrading.md` in the soli repo has the how-to)
+
+An app pinned to `soli_version = "=2.x"` keeps the 2.x behaviour: read the
+pin before applying these.
+
+| 2.x | 3.0 |
+|---|---|
+| `0`, `""`, `[]`, `{}` falsy | only `nil` and `false` falsy (`smell/always-true` in `soli lint`) |
+| `a..b` excluded `b`, `...` did not parse | `a..b` includes `b`, `a...b` excludes it (`smell/range-end`); `range(a, b)` unchanged |
+| `soli_version = "2.26.0"` a minimum 3.0 met | an earlier major is refused by `serve`, `test`, scripts, `db:migrate`, `jobs work`, `build`: declare `"3.0.0"` or pin `"=2.46.0"` |
+| a missing translation went on to `en` | it stops at the default locale; `I18n.set_fallbacks({"fr": ["en"]})` for the old chain |
+| an unknown option, an argument too many or a constructor argument with no constructor was ignored (`HTTP.get(url, {"timeuot": 5})`, `has_many "x", dependant: …`, `Model.delete_all({"stale": true})` deleted every row) | they raise, with the name the option resembles |
+| `create` / `save` / `update` put a connection error in `_errors`; `Model.all` could answer an `"Error: …"` string | a database that fails raises; `_errors` keeps only what the database refused of the data |
+| a session store that did not answer served the visitor as signed out | a request that uses its session is a 500 |
+| `"#{obj}"` printed the inspect form | it uses the class's `to_s` |
+| `g = fn() { 42 }; x = g` called `g` under `soli test` / `--dev` | it hands over the lambda; write `g()` |
+| a `private static` field was readable outside its class | refused, on both engines |
+| `Model.transaction()` answered a class | it answers the transaction's handle (`create`, `get`, `commit`, `rollback`) |
+| SoliDB with one database per tenant and no tenant: a database literally named `…{tenant}…` | the query raises, as on SQL; `with_tenant` works in specs, on per-worker test databases |
+
 ## Doc drift (bundled docs vs the 2.36.3 binary)
 
 The app's `CLAUDE.md`/`docs/` are mostly right, but these statements were
@@ -88,12 +108,12 @@ still wrong when tested on 2.36.3 (`soli new` output, SQLite):
 
 - `docs/soli-language.md`: "`/` always returns a float" (`10 / 3` is `3`), and
   `.upper()` / `.snake_case()` examples (no such methods: `upcase`/`downcase`).
-- `CLAUDE.md`: "`x || default` is wrong because 0 and \"\" are TRUTHY" — they
-  are falsy; prefer `??` anyway, the reason is inverted. Also "run `soli
-  generate` with no argument to see the list" — it prints the general help.
+- `CLAUDE.md`: "run `soli generate` with no argument to see the list" — it
+  prints the general help.
 - `docs/models.md`: "has_many returns a plain array" (a QueryBuilder).
-- `CLAUDE.md`: "`_errors` is `[]` after a successful `save` — `[]` is truthy" —
-  `[]` is falsy, `if record._errors` is fine.
+- On 3.0 `0`, `""` and `[]` are truthy and `_errors` is `nil` after any
+  successful save: an app's notes written for 2.x about truthiness are out of
+  date either way.
 - `app/controllers/CLAUDE.md`, `app/views/CLAUDE.md`: "`@_internal` fields are
   not exposed to the view" — `<%= @_secret %>` renders.
 - Apps whose docs predate 2.35/2.36 also say "Always use `h()`" (double

@@ -79,10 +79,9 @@ Post.all                         # array of instances
 - **Failed create**: `_errors` is an **array of hashes**:
   `[{field => title, message => can't be blank}]`, and `_key` is nil.
   Read `post_record._errors[0]["field"]`.
-- `_errors` is nil after a good `create`, `[]` after a good `save`/`update`.
-  Both are falsy, so `if record._errors` works for either (checked on
-  2.36.3; the app CLAUDE.md's "`[]` is truthy" is wrong) — `_errors.length > 0`
-  is the explicit form.
+- `_errors` is nil after a good `create`, `save`, `update` or `valid?` (3.0;
+  2.x left `[]` after `save`/`update`). `record.errors` is an array either way:
+  `record.errors.empty?` reads the same on every version.
 - Never add a nil-check after `Model.find` (lint: `idiom/manual-find-guard`).
   Only `.find` on a class name raises; `Array#find`, `XmlNode#find` and a
   query chain's `.find { … }` return nil, and the lint leaves those alone.
@@ -323,7 +322,7 @@ Post.human_name / Post.human_name(2) # models.post.name_one / _other, else "Post
 ```
 
 Lookup per locale of the chain (locale → `I18n.set_fallbacks` → base `fr-CA`→`fr`
-→ default → en), first hit wins:
+→ default; Soli's own catalog still ends with en), first hit wins:
 `models.<model>.errors.attributes.<field>.<code>` → `models.<model>.errors.<code>`
 → app `errors.messages.<code>` → Soli's catalog. `<model>` = snake case
 (`BlogPost` → `blog_post`). Codes: `blank taken invalid not_a_number too_short

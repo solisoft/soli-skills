@@ -11,7 +11,7 @@ let age: Int = 30         # `let` for a type annotation
 const MAX_SIZE = 100
 x = 5
 x += 1                    # also -=, *=, /=, %=
-x ||= 10                  # assign if falsy (nil, false, 0, "", [], {})
+x ||= 10                  # assign if falsy (nil or false only, since 3.0)
 y = nil
 y ??= 5                   # assign only if nil (keeps false / 0)
 flag = false
@@ -42,8 +42,10 @@ Avoid naming a variable after a builtin/global function (`url`, `response`,
 
 | Value | Truthy? |
 |---|---|
-| `false`, `nil`, `0`, `""`, `[]`, `{}` | falsy |
-| `0.0`, `"a"`, `1`, `[0]` | truthy |
+| `false`, `nil` | falsy |
+| everything else: `0`, `0.0`, `""`, `[]`, `{}`, `"a"` | truthy |
+
+Since 3.0, as in Ruby. On 2.x `0`, `""`, `[]` and `{}` were falsy too.
 
 `nil == null` is `true`. Write `nil`.
 
@@ -218,7 +220,7 @@ while i < 3
   i += 1
 end
 
-for i in 0..3               # 0, 1, 2
+for i in 0...3              # 0, 1, 2  (`0..3` is 0, 1, 2, 3 since 3.0)
   next if i == 1
   break if i == 2
 end
@@ -394,8 +396,9 @@ Person.kind
 - Inheritance: `class B < A`; constructor `super(args)`; parent method
   `super.method_name()`. Calling `super()` inside a regular method does not
   call the parent method.
-- `"#{obj}"` prints the inspect form even if you define `to_s`; call
-  `obj.to_s` explicitly.
+- `"#{obj}"`, `str(obj)`, `print`, `"…" + obj`, `join` and `<%= obj %>` use the
+  class's own `to_s` since 3.0 (2.x printed the inspect form: call `obj.to_s`
+  there). Inside an array or a hash an instance keeps the inspect form.
 - Calling a `private` method from outside raises
   `private method 'x' called for an instance of Klass`.
 - `@@class_vars` are not supported (use a static field).

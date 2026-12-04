@@ -322,7 +322,10 @@ qr_svg("otpauth://…", 220)                  # inline <svg>, server-rendered; <
 Toml.parse("a = 1") / Yaml.parse("a: 1")
 I18n.format_currency(12.5, "EUR", "fr")   # "12,50 €"
 I18n.set_fallbacks({"ca": ["es"]}); I18n.locale_chain("ca")   # ["ca", "es", "en"]
-# translate/plural/messages follow locale → fallbacks → base (fr-CA→fr) → default → en
+# translate/plural follow locale → fallbacks → base (fr-CA→fr) → default, and stop there
+# (3.0; 2.x went on to en, so an `fr` app showed a French reader its en.yml-only texts).
+# Soli's own validation messages still end with en. I18n.set_fallbacks({"fr": ["en"]})
+# restores the 2.x chain.
 # A locale file may set number.separator / number.delimiter /
 # number.currency.format ("{unit} {amount}") / date.format ("%d-%m-%Y"):
 # format_number(1234567.5, "nl") → "1.234.567,5" (main after 2.42.3)

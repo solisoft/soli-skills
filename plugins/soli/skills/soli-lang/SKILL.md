@@ -50,7 +50,7 @@ add_one = |x| { x + 1 }
 [1, 2, 3].map { |x| x * 2 }                 # [2, 4, 6]
 [1, 2, 3, 4].filter { |x| x > 2 }           # [3, 4]
 [1, 2, 3].reduce(fn(acc, x) acc + x, 0)     # 6 — reduce(0) { ... } raises
-(1..51).map { |i| i }.length                # 50 — ranges are EXCLUSIVE
+(1..50).map { |i| i }.length                # 50 — `..` includes its end (3.0)
 xs.each do |x|
   print(x)
 end
@@ -130,7 +130,9 @@ in a request.
 ## Top traps (full list: references/traps.md)
 
 1. `10 / 3` is `3` (integer division). Use `10.to_f / 3` or `10 / 3.0`.
-2. Ranges `a..b` exclude `b`; there is no `...` range.
+2. Ranges, as in Ruby since 3.0: `a..b` includes `b`, `a...b` leaves it out
+   (`0...xs.length` for the indexes). `range(a, b)` still leaves `b` out. On
+   2.x `a..b` excluded `b` and `...` did not parse.
 3. A real zero-arg method that is not auto-called prints `<method array.tally>`:
    add `()`. A made-up one raises `Cannot access property 'upper' on String`
    (since 2.34.0; earlier it was a silent `<method …>` too).
@@ -147,8 +149,11 @@ in a request.
    (`for k in hash` walks the keys).
 8. `h["x"]["y"] ?? d` raises when `h["x"]` is nil — use `h.dig("x", "y") ?? d`
    or `h["x"]&.y`.
-9. Truthiness: `false`, `nil`, `0`, `""`, `[]`, `{}` are falsy; `0.0` is truthy.
-    `x || default` replaces `0` and `""`; use `x ?? default` for nil-only.
+9. Truthiness, as in Ruby since 3.0: only `nil` and `false` are falsy; `0`, `""`,
+    `[]` and `{}` are truthy (2.x made them falsy). Say what you test:
+    `.present?`/`.blank?`, `xs.any?`/`.empty?`, `n > 0`. `x || default` keeps a
+    blank text: `x.blank? ? default : x`. `soli lint` flags conditions that can
+    no longer fail (`smell/always-true`).
 10. `<%= h(x) %>` and `<%= attr(x) %>` double-escape — `<%=` already escapes.
 11. `Model.find` raises (→ 404 in a request); `find_by`/`first_by` return nil.
     Never nil-check after `find`.
@@ -157,6 +162,11 @@ in a request.
 13. In a block, `next` skips one element (`map` keeps a nil for it) and `break`
     stops the whole iterator, which answers nil (since 2.36.0). On 2.36.0–2.36.2
     under `soli serve` a `next` in a block ended the loop — run ≥ 2.36.3.
+14. 3.0 is a major version: besides 2 and 9 above, a call refuses what it does
+    not read, a failing database or session store raises, and a project that
+    declares `soli_version = "2.x"` is refused. Check the project's
+    `soli_version` before applying 3.0 rules to 2.x code; list in
+    references/traps.md ("Changed in 3.0").
 
 ## Framework at a glance
 
