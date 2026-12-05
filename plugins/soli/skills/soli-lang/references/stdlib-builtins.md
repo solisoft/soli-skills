@@ -664,6 +664,14 @@ realtime_bus()                                   # {backend, connected, publishe
   on the Soli the server runs, not on your local one.
 - Each Soli release pins one eui rev (`Cargo.toml`, `eui-score`): an app
   shipping the same engine to the browser as wasm must pin the same rev.
+- A score inside a PDF (unreleased, after 3.1.0): the EUI catalogue's
+  `score_pdf_images(src, {"width": 500, "alt": …})` returns template
+  elements (SVG images, one per system) to splice into `content`:
+  `[para] + score_pdf_images(src) + [para]`. `score_svg(src, opts)` is the
+  whole score as one SVG string. Trap: a plain PDF `image` element moves
+  nothing (the next paragraph overprints it, no page break); the images
+  these return carry `"flow": true`, which a soli older than the feature
+  ignores. Use `flow` on any image that should push the text down.
 
 ## App metrics (`Metrics`)
 
