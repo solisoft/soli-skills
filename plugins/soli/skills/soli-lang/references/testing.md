@@ -239,7 +239,8 @@ end
 ```
 
 - `step(sentence) do … end` runs the block, returns its value; a failure inside
-  fails the test as usual and the console adds `in step: <sentence>`. Works in
+  fails the test as usual; the console names the step first,
+  `in step "<sentence>": <error>`. Works in
   any test; steps nest. No `given`/`when`/`then` functions: `when`, `then`,
   `and` are reserved words — put the words in the sentence.
 - `ref:` (string literal or array of them) on any suite or test; a suite's refs
