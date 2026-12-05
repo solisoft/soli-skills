@@ -223,6 +223,33 @@ arrives as `req["json"]`), `put`, `delete`, `res_status`, `res_body`,
   `set_request_cookie`, `requires_solidb()` /
   `requires_solikv()` in `before_each`, `--fail-on-n1`.
 
+## Acceptance specs and reports (after 3.0.0)
+
+```soli
+feature("Inviting a member", ref: "PROJ-42") do      # = describe
+  scenario("An admin invites a member by email") do   # = test
+    step("Given an admin on the members page") do
+      as_admin()
+    end
+    step("Then an invitation is waiting for her") do
+      assert_eq(Invitation.count, 1)
+    end
+  end
+end
+```
+
+- `step(sentence) do … end` runs the block, returns its value; a failure inside
+  fails the test as usual and the console adds `in step: <sentence>`. Works in
+  any test; steps nest. No `given`/`when`/`then` functions: `when`, `then`,
+  `and` are reserved words — put the words in the sentence.
+- `ref:` (string literal or array of them) on any suite or test; a suite's refs
+  cover its tests. `[test] ref_url = "https://…/{ref}"` makes them links.
+- `soli test --reporter=html,markdown,junit,json [--report-dir=DIR]` writes
+  `tmp/test-report/{index.html,report.md,junit.xml,report.json}`: every test,
+  its steps (passed / failed / not reached), refs, a PNG of the browser at a
+  failed step. Without `--reporter` nothing is written.
+- A local or a `def` named `step` hides the function, as with any builtin.
+
 ## What a spec must prove
 
 Test the refusals next to the success: invalid input (assert 422, which field,
