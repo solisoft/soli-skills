@@ -261,6 +261,13 @@ end
 - `soli test --only "Feature › Scenario"` (repeatable): exactly that test, or
   every test of that suite; `--filter` is a substring ("Paying" runs "Paying
   twice" too).
+- `/__soli/tests` (`soli serve --dev`, local only, 404 otherwise): features and
+  scenarios of `tests/` read without running, last result (report.json or a
+  replay), Replay = `soli test <file> --only …` on `.env.test` (the server's
+  `.env` keys are dropped from the child), steps live; per feature an SVG
+  diagram, the edge-case matrix and the Mermaid to copy. Replays write
+  `tmp/test-report/runs/<id>/`. `SOLI_TEST_STEP_LOG=<file>` makes any run
+  append its tests and steps as JSON lines.
 
 ## What a spec must prove
 
