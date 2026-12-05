@@ -250,6 +250,17 @@ end
   its steps (passed / failed / not reached), refs, a PNG of the browser at a
   failed step. Without `--reporter` nothing is written.
 - A local or a `def` named `step` hides the function, as with any builtin.
+- Edge cases, per `feature` (report only): deduced from what *passing*
+  scenarios observed through the request helpers — 422/400 invalid input,
+  401/403 or a redirect to a sign-in page not allowed, 404 not found,
+  `assert_raises` raises, an `assert_eq` of two equal Ints after a refused
+  request (not a status it received) what a refusal leaves; boundaries always
+  "to check". `report.json` → `features[].edge_cases[]` `{case, state:
+  covered|missing|to_check, by, clues, hint}`: write a scenario per `missing`.
+  A browser spec's page visits are not observed. Plain `describe`: no matrix.
+- `soli test --only "Feature › Scenario"` (repeatable): exactly that test, or
+  every test of that suite; `--filter` is a substring ("Paying" runs "Paying
+  twice" too).
 
 ## What a spec must prove
 
