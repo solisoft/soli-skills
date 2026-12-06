@@ -31,10 +31,9 @@ soli x.sl --profile         # sampling profiler (#697, since 2.34.0): top-15 sel
                             #  Flags after the script stay the runner's until the first script argument.
 ```
 
-`debug()` (dev error page with a locals snapshot) stops the request — no
-pause/step/resume, no DAP yet — and outside `--dev` it fails the request with
-a 500 page; never leave it in committed code. The VM does not compile it (the
-handler/script falls back to the tree-walker; `--vm` refuses).
+`debug()` (dev error page with a locals snapshot) stops the request under
+`--dev`, and outside `--dev` it fails the request with a 500 page; never leave
+it in committed code. Both the VM and the tree-walker execute it natively.
 
 An error prints `Error: <message> at L:C` (unchanged, still greppable), then
 a code frame (since 2.34.0): ` --> file:L:C`, the source line, a
@@ -76,14 +75,16 @@ soli serve . --workers 4
 soli serve . -d                     # daemonize (soli.pid / soli.log)
 ```
 
-- `SOLI_COROUTINES=1` (experimental, ignored under `--dev`): a request waiting
-  on an outbound HTTP call or a SoliDB query hands its worker to other
-  requests; app code is unchanged. Two requests on one worker can then interleave at those waits,
-  so read-modify-write on a class static field is no longer atomic per
-  request (request state — session, cookies, `params`, the open
-  transaction — stays each request's own). The call still blocks inside a
-  transaction, `grouped`, a render or a `stream` block; the SQL adapters
-  (Postgres/MySQL/SQLite) still block. `SOLI_WORKER_CONCURRENCY` (default 32) caps requests per worker.
+- `SOLI_COROUTINES` (on by default in production; `0`/`false`/`off`/`no`
+  disables; ignored under `--dev`): a request waiting on an outbound HTTP call
+  (`HTTP.*`, `SOAP.call`), `S3`, `llm_generate`/`embed`, `Fcm`/`Apns`,
+  `sleep()`, or a SoliDB query hands its worker to other requests; app code is
+  unchanged. Two requests on one worker can then interleave at those waits, so
+  read-modify-write on a class static field is no longer atomic per request
+  (request state — session, cookies, `params`, the open transaction — stays
+  each request's own). The call still blocks inside a transaction, `grouped`, a
+  render or a `stream` block; the SQL adapters (Postgres/MySQL/SQLite) still
+  block. `SOLI_WORKER_CONCURRENCY` (default 64) caps requests per worker.
 
 Default port 5011. Under `--dev` a changed `before_action` applies at the next
 request. A hook is a function written in place (`fn(req) { … }`, `fn(req) … end`,
@@ -93,7 +94,7 @@ request. A hook is a function written in place (`fn(req) { … }`, `fn(req) … 
 
 ```bash
 soli generate scaffold post title:string body:text   # model, controller, views, migration, routes, spec
-soli generate component post_card
+soli generate component post_card          # --class also writes class PostCardComponent < Component
 soli generate mailer welcome
 soli generate auth | oidc_provider | saml | audit | oauth github | devices | client android | app_links | offline
 soli db:migrate generate create_comments             # migration stub (the ONLY migration generator)
@@ -215,7 +216,7 @@ served (`.well-known/` is); `Imap.new` / `Pop3.new` to a private or loopback
 host need `SOLI_HTTP_ALLOW_HOSTS`; `Image#resize/thumbnail/crop` raise past
 `SOLI_IMAGE_MAX_DIMENSION_PX` or under 1; `j()` escapes for JS string
 literals (backtick and `$` included), not HTML; a Markdown image in
-`pdf_from_markdown` is read from `public/` only. `soli generate devices` /
+`PDF.from_markdown` (and the deprecated `pdf_from_markdown`) is read from `public/` only. `soli generate devices` /
 `offline` no longer add `skip_csrf` and use `current_user()`.
 
 Hardening on top (same cycle). OIDC provider: a refresh family ends after
@@ -325,7 +326,7 @@ only runs as a guest — `current_user()` nil — and its GETs redirect to
 `/confirm`, `/backup_codes`, `DELETE /two_factor`, `/challenge`), four views,
 a migration and routes. Needs `SOLI_ENCRYPTION_KEY` (the secret is under
 `encrypts`); `TWO_FACTOR_ISSUER` names the app. To sign a user in from your
-own code past the gate, set `session_set("two_factor", "ok:#{user._key}")`.
+own code past the gate, set `Session.set("two_factor", "ok:#{user._key}")`.
 
 `soli generate auth` sign-up policy is `AUTH_SIGNUP`: `first_user` (default —
 the first account is created as admin, then `/signup` answers 403), `open`,
@@ -345,7 +346,10 @@ defines (`const_get(name)` is nil otherwise), then clears password, reset and
 remember tokens and bumps `session_version`; raises on failure. Every
 scaffold sign-in sets `session["auth_time"]`; impersonation deletes it. The per-IP throttle shared by
 login/sign-up/reset reads `AUTH_ATTEMPTS_PER_IP` (8, under the lockout's 10 failures) per
-`AUTH_IP_WINDOW_SECONDS` (300). The generated files pass `soli fmt --check`
+`AUTH_IP_WINDOW_SECONDS` (300). `generate auth` writes
+`class ApplicationPolicy < Policy`. The deny-by-default predicates live on
+the builtin `Policy` (`new?` follows `create?`, `edit?` follows `update?`,
+`signed_in?` is a present user). The generated files pass `soli fmt --check`
 and `soli lint`.
 
 `soli generate migration x` → "Unknown generate subcommand: migration (try:
@@ -379,8 +383,14 @@ soli routes [-g posts] [--json] # route table with helpers and middleware
 soli fmt [paths]            # in place; --check for CI; only .sl files
 soli lint [paths]           # .sl and .html.slv; --frames adds code frames, --format json for tools
 soli lsp                    # language server on stdio (.sl and .slv; project-wide definition/hover,
+                            # live gradual type diagnostics via `soli-check` honoring `[check] level`
+                            # in `soli.toml` and `# soli: <level>`, schema-aware completions for model
+                            # DSLs (`column`, `enum_field`, `value_field`, `translate`, `validates`,
+                            # `state_machine`, relations) + named route helpers (`config/routes.sl`) +
+                            # chained receivers (`post.author.`, `post.comments.`, `Post.published.`);
                             # in a view: warns on an @x no rendering action/hook/parent/helper sets,
-                            # and `@` completes the ones that are (view/undefined-ivar)
+                            # and `@` completes the ones that are (`view/undefined-ivar`);
+                            # refuses rename on generated symbols)
 soli dap                    # debug adapter (DAP) on stdio: launch {program, cwd?, stopOnEntry?};
                             # breakpoints, step over/in/out, pause, stack, Locals/Globals, evaluate
                             # (can assign); debug() stops there under it. setBreakpoints takes condition,
