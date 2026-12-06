@@ -342,7 +342,7 @@ build and returned the value shown. `Unknown function: …` on 3.4.0.
 
 | Call | Result |
 |------|--------|
-| `MAD([1, 1, 2, 2, 4, 6, 9])` | `1.0` (median of the distances to the median; **not** scaled by 1.4826) |
+| `MAD([1, 1, 2, 2, 4, 6, 9])` | `1.0` (median of the distances to the median; **not** scaled by 1.4826; values that are not numbers are skipped, as MEDIAN does) |
 | `SKEWNESS([3, 4, 5, 2, 3, 4, 5, 6, 4, 7])`, `KURTOSIS(same)` | `0.3595430714067975`, `-0.15179963720841477` (Excel's `SKEW` and `KURT`: kurtosis is the excess); `SKEWNESS` needs 3 values, `KURTOSIS` 4, both null when nothing varies |
 | `FOR x IN [3, 4, 5, 2, 3, 4, 5, 6, 4, 7] COLLECT AGGREGATE k = KURTOSIS(x), m = MAD(x) RETURN [k, m]` | `[-0.15179963720841477, 1.0]` (the three are aggregates too) |
 | `WEIGHTED_AVG([10, 4], [2, 1])`, `WEIGHTED_AVG([1, 2], [0, 0])` | `8.0`, `null` (values first, weights second; a pair counts when both are numbers) |
@@ -354,17 +354,19 @@ build and returned the value shown. `Unknown function: …` on 3.4.0.
 | `GEO_DESTINATION([2.3522, 48.8566], 10000, 90)` | `{type: "Point", coordinates: [2.4888861153337984, 48.8565192171027]}` (start, **distance in metres, then bearing** in degrees) |
 | `GEO_SIMPLIFY({type: "LineString", coordinates: [[0, 0], [0.0001, 0.000001], [0.0002, 0], [1, 0]]}, 10)` | `{type: "LineString", coordinates: [[0.0, 0.0], [1.0, 0.0]]}` (Douglas-Peucker, tolerance in metres) |
 | `JSON_SCHEMA_ERRORS({name: "", age: -1}, {type: "object", required: ["name", "email"], properties: {name: {type: "string", minLength: 1}, age: {type: "integer", minimum: 0}}})` | `[{path: "", message: "\"email\" is a required property"}, {path: "/age", message: "-1 is less than the minimum of 0"}, {path: "/name", message: "\"\" is shorter than 1 character"}]` (`JSON_SCHEMA_VALID` gives the boolean; 100 errors at most; null schema → null) |
-| `JSON_SCHEMA_VALID(1, {"$ref": "http://169.254.169.254/latest"})` | error `JSON_SCHEMA_VALID: the schema is not valid: … is outside the schema: a $ref may only point inside it` (**no URL or file is fetched**; `#/$defs/…` works; `pattern` uses a linear regex engine, no look-around) |
+| `JSON_SCHEMA_VALID(1, {"$ref": "http://169.254.169.254/latest"})` | error `JSON_SCHEMA_VALID: the $ref 'http://169.254.169.254/latest' points outside the schema; only references inside it ("#/$defs/…") are followed, nothing is fetched` (**no URL or file is fetched**; `pattern` uses a linear regex engine, no look-around) |
+| `JSON_SCHEMA_VALID("nope", {format: "email"})` | `false` (`format` is checked: email, date, uri…) |
 | `IS_ISBN("978-0-306-40615-7")`, `IS_ISBN("0-306-40615-2")`, `IS_EAN("4006381333931")` | `true` each (hyphens and spaces ignored; EAN-8, UPC-A, EAN-13, GTIN-14) |
 | `IS_POSTCODE("75001", "FR")`, `IS_POSTCODE("SW1A 1AA", "GB")`, `IS_POSTCODE("1234", null)` | `true`, `true`, `false` |
 | `IS_POSTCODE("1234", "ZZ")` | error `IS_POSTCODE: no postal code format for 'ZZ' (known: AT AU BE BR CA CH CZ DE DK ES FI FR GB GR IE IN IT JP LU NL NO PL PT SE SK US)` |
 | `PARSE_USER_AGENT("Mozilla/5.0 (Windows NT 10.0; Win64; x64) … Chrome/120.0.0.0 Safari/537.36 Edg/120.0.2210.91")`, `PARSE_USER_AGENT("curl/8.4.0")` | `{browser: "Edge", browser_version: "120.0.2210.91", os: "Windows", os_version: "10", device: "desktop", bot: false}`, `{browser: "curl", browser_version: null, os: null, os_version: null, device: "bot", bot: true}` (no device database; Windows 11 says 10) |
 | `UUIDV5("dns", "www.example.com")` | `"2ed6657d-e927-568b-95e1-2665a8aea6a2"` (RFC 9562 vector; namespace `dns`, `url`, `oid`, `x500` or a UUID) |
-| `DATE_FORMAT("2024-12-06T23:30:00Z", "%a %-d %b, %H:%M", "Europe/Paris", "de")` | `"Sa. 7 Dez., 00:30"` (4th arg locale: en fr de es it nl pt, `"fr-FR"` reads as `fr`; names follow the time zone) |
+| `DATE_FORMAT("2024-12-06T23:30:00Z", "%a %-d %b, %H:%M", "Europe/Paris", "de")` | `"Sa. 7 Dez., 00:30"` (4th arg locale: en fr de es it nl pt, `"fr-FR"` reads as `fr`; names follow the time zone; `%c` and `%v` translated too; a flag on a name, `%^B`, is refused in every language) |
 | `HUMAN_TIME("2024-12-04T12:00:00Z", "2024-12-06T12:00:00Z", "de")`, the same 5 minutes before in `"fr"` | `"vor 2 Tagen"`, `"il y a 5 minutes"` (3rd arg locale) |
 | `NUMBER_FORMAT(1234.5, 2, "fr", "EUR")`, `NUMBER_FORMAT(1234.5, 2, "de-CH", "CHF")`, `NUMBER_FORMAT(-5, 2, null, "USD")` | `"1 234,50 €"` (narrow no-break space, then a no-break space), `"CHF 1’234.50"`, `"-$5.00"` (4th arg currency code) |
 | `LLM("hi")`, `CLASSIFY("text", ["a", "b"])` | `null` each **when no LLM provider is configured** (the provider of `EXTRACT`: `NL_DEFAULT_PROVIDER` and the API keys in `_env`); options `LLM(prompt, {provider, system})`, `CLASSIFY(text, labels, {provider, instructions})`, labels an array or `{label: description}`; the answer is matched to one label, else null. Never served from the query cache: one provider call per row |
-| `CLASSIFY("x", ["a"])` | error `CLASSIFY: the labels are an array of at least 2 texts, or an object of label: description` |
+| `CLASSIFY("x", ["a"])`, `CLASSIFY(null, ["a"])` | error `CLASSIFY: the labels are an array of at least 2 texts, or an object of label: description` (arguments are checked before a null text returns null) |
+| `LLM("hi", {provider: "nope"})` | error `LLM: unknown provider 'nope' (known: openai, anthropic, ollama, gemini)` |
 
 ### Window functions
 
