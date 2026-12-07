@@ -96,6 +96,9 @@ request. A hook is a function written in place (`fn(req) { … }`, `fn(req) … 
 soli generate scaffold post title:string body:text   # model, controller, views, migration, routes, spec
 soli generate component post_card          # --class also writes class PostCardComponent < Component
 soli generate mailer welcome
+soli generate feature billing/pay_invoice  # unreleased (after 3.2.0): app/features/billing/pay_invoice/
+                                           #   pay_invoice.sl (Billing::PayInvoice.call), *_controller.sl, *_spec.sl
+                                           #   + post("/billing/pay_invoice", "billing/pay_invoice#create") in routes
 soli generate auth | oidc_provider | saml | audit | oauth github | devices | client android | app_links | offline
 soli db:migrate generate create_comments             # migration stub (the ONLY migration generator)
 soli db:seed generate demo_posts
