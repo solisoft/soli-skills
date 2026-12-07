@@ -442,6 +442,18 @@ end
 - After 2.39.5 too: `interface Person extends Named` (a `Person` class is a
   `Named` for params, `is_a?`, `implements?`); `interface Repo<T>` bound by
   `implements Repo<String>` and read through `repo: Repo<String>`.
+- Through 3.1.0 an interface has no value (`print(Named)` and
+  `implements?(Named)` are "Undefined variable": pass the name as a string),
+  `interface` inside a `module` is a parse error, a qualified name after
+  `implements` or in a type (`-> Billing::Invoice`) is a parse error, and a
+  `def f -> Named` returning an implementer RAISES at run time ("expected to
+  return Named, got Person") — leave such returns unannotated there.
+  Unreleased on main: all four work. A module declares its ports
+  (`module Billing` / `interface PaymentGateway … end`), named bare in any
+  file of the module and `Billing::PaymentGateway` elsewhere; `is_a?` /
+  `implements?` take the interface itself; `Billing::PaymentGateway.new`
+  raises "cannot instantiate interface". Parameter types are still not
+  checked at run time (only returns).
 - After 2.39.5, the checker holds overrides to the parent's signature
   (Liskov): `def area(x: String)` over a parent `area(x: Int)` is an error
   naming `A#area` — unannotated params match, framework parents
