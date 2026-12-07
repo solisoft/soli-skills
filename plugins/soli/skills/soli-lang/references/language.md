@@ -454,6 +454,20 @@ end
   `implements?` take the interface itself; `Billing::PaymentGateway.new`
   raises "cannot instantiate interface". Parameter types are still not
   checked at run time (only returns).
+- Ports and adapters (unreleased on main; not in 3.1.0 — there, wire the
+  adapter by hand, e.g. a `static def gateway` that picks one). Bind each
+  port in `config/adapters.sl`, override per environment in
+  `config/adapters/<APP_ENV>.sl` (`test.sl`, `development.sl`; `edge.sl`
+  on a Worker):
+  `adapt(Billing::PaymentGateway) do Billing::StripeGateway.new(getenv("STRIPE_SECRET_KEY")) end`.
+  The code asks `adapter(Billing::PaymentGateway)` (bare inside the
+  module), never `StripeGateway.new`: the block runs once per worker and
+  must return an implementer. Specs: `with_adapter(Port, Fake.new) do … end`
+  (only in `soli test`; raises elsewhere). `soli serve` refuses to boot
+  when an `adapter(X)` call has no `adapt(X)` for that environment — with
+  no `APP_ENV`, only `config/adapters.sl` is read, so bind the real adapter
+  there and fakes in `test.sl` / `development.sl`. No port for the
+  database (no repository layer) or the clock (pass the time in).
 - After 2.39.5, the checker holds overrides to the parent's signature
   (Liskov): `def area(x: String)` over a parent `area(x: Int)` is an error
   naming `A#area` — unannotated params match, framework parents
