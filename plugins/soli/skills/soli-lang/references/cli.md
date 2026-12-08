@@ -441,7 +441,8 @@ Lint rules seen firing: `idiom/nil-comparison`, `idiom/prefer-blank`,
 `naming/snake-case`, `style/line-length` (120), `idiom/redundant-template-escape`
 (in .slv). Others documented: `style/redundant-model-import`,
 `smell/duplicate-global`, `smell/deep-nesting`, `smell/unreachable-code`,
-`smell/empty-catch`, `idiom/manual-find-guard`,
+`smell/empty-catch`, `idiom/manual-find-guard`, `smell/slice-coupling` and
+`smell/impure-domain` (unreleased, after 3.2.1; see controllers-routing.md),
 `security/unfiltered-mass-assignment`, `smell/closure-cycle`, `docs/openapi`,
 `smell/shadowed-builtin` (a local named after a builtin — `options`, `stream`,
 `page_url` — in a scope that also calls it; rename it, or `let x = …` to

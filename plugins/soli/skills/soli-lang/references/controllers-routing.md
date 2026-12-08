@@ -245,4 +245,20 @@ app/features/billing/pay_invoice/
   Keyed by its class (`billing/pay_invoice#call`), a full `Controller` (hooks,
   CSRF, `render`), helper `billing_pay_invoice_path(...)`. Do not also route it
   in `config/routes.sl`: the same verb + path declared twice stops the boot. A
-  route line in a class that is not `< Action` is an error.
+  route line in a class that is not `< Action` is an error. An app class of
+  its own named `Action` (a model, say) replaces the builtin: rename it before
+  using `< Action` in a slice.
+- **Keeping slices apart** (unreleased, after 3.2.1): with `[slices]` in
+  `soli.toml`, `soli lint` reports a slice naming a class another slice
+  declares (`smell/slice-coupling`); shared code goes in the context
+  (`app/features/billing/rules.sl`, `app/models`) or travels as an event.
+  Exceptions: `"billing/refund" = ["billing/pay_invoice"]`. No table, no check.
+- **Pure domain** (unreleased, after 3.2.1): `smell/impure-domain` flags a
+  `ValueObject` / `DomainEvent` / `DomainError` subclass or an `invariant`
+  that reaches I/O (`db`, `@sdbql`, `Model.find/where/…`, `HTTP`, mail,
+  `getenv`, `File`, `DateTime.now`, `uuid_v4`, `Crypto.random_*`, jobs,
+  `broadcast`, `adapter`). Pass the value in, or go through a port. On by
+  default (a warning).
+- Site docs: `/docs/core-concepts/vertical-slices`,
+  `/docs/core-concepts/ports-and-adapters` (app copies: `docs/vertical-slices.md`,
+  `docs/ports-and-adapters.md`, after `soli update docs`).
