@@ -413,6 +413,8 @@ soli serve . --dev --inspect[=127.0.0.1:9229]   # DAP over TCP (loopback, --dev 
                             #  serverInfo {name: "soli", version} in initialize — #692)
 soli test [paths] [--no-coverage] [--filter TEXT] [--coverage-min N] [--jobs N] [--watch] [--profile]
 soli update docs            # refresh the app's CLAUDE.md files and docs/ from this binary
+soli update                 # soli itself, to the latest release (no GitHub API quota since after 3.2.0)
+soli update 3.2.0           # that release, older or newer (unreleased: after 3.2.0)
 ```
 
 Tree-sitter (#692, since 2.36.0): `editors/tree-sitter-soli/` in the repo —
