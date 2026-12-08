@@ -41,6 +41,10 @@ controller, application helper, `authenticate` middleware, the `--eui` counter
 `# coverage: off` in a file's leading comment block drops it from the report
 (the EUI catalogue carries it). Without `--coverage-min`, a report below 80%
 prints ❌ but exits 0.
+Unreleased (after 3.2.4): when the specs call the app, the report adds
+`Route coverage: N% (hit/total routes reached by e2e specs)` and lists the
+routes no request matched (all of them with `--show-uncovered`): the quickest
+way to find the e2e specs an app still lacks.
 
 ```bash
 soli test                              # all of tests/, coverage on (threshold 80%)
