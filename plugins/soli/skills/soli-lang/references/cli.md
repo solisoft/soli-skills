@@ -96,7 +96,7 @@ request. A hook is a function written in place (`fn(req) { … }`, `fn(req) … 
 soli generate scaffold post title:string body:text   # model, controller, views, migration, routes, spec
 soli generate component post_card          # --class also writes class PostCardComponent < Component
 soli generate mailer welcome
-soli generate feature billing/pay_invoice  # unreleased (after 3.2.0): app/features/billing/pay_invoice/
+soli generate feature billing/pay_invoice  # since 3.2.1: app/features/billing/pay_invoice/
                                            #   pay_invoice.sl (Billing::PayInvoice.call), *_controller.sl, *_spec.sl
                                            #   + post("/billing/pay_invoice", "billing/pay_invoice#create") in routes
 soli generate auth | oidc_provider | saml | audit | oauth github | devices | client android | app_links | offline
@@ -413,8 +413,8 @@ soli serve . --dev --inspect[=127.0.0.1:9229]   # DAP over TCP (loopback, --dev 
                             #  serverInfo {name: "soli", version} in initialize — #692)
 soli test [paths] [--no-coverage] [--filter TEXT] [--coverage-min N] [--jobs N] [--watch] [--profile]
 soli update docs            # refresh the app's CLAUDE.md files and docs/ from this binary
-soli update                 # soli itself, to the latest release (no GitHub API quota since after 3.2.0)
-soli update 3.2.0           # that release, older or newer (unreleased: after 3.2.0)
+soli update                 # soli itself, to the latest release (no GitHub API quota since 3.2.1)
+soli update 3.2.0           # that release, older or newer (since 3.2.1)
 ```
 
 Tree-sitter (#692, since 2.36.0): `editors/tree-sitter-soli/` in the repo —

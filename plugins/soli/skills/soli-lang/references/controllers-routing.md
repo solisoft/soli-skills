@@ -226,4 +226,23 @@ app/features/billing/pay_invoice/
   Layouts stay in `app/views/layouts/`. Through 3.2.1 a slice's views live in
   `app/views/billing/pay_invoice/`.
 - `soli generate feature billing/pay_invoice` writes the use case, controller,
-  spec and route (unreleased: after 3.2.0).
+  spec and route (since 3.2.1).
+- **`Action`** (unreleased, after 3.2.1): one endpoint that declares its own route.
+
+  ```soli
+  module Billing
+    class PayInvoice < Action
+      post "/invoices/:id/pay"        # get / put / patch / delete, one line each
+
+      # POST /invoices/:id/pay
+      def call(req)
+        render_json({"paid": params["id"]}, 201)
+      end
+    end
+  end
+  ```
+
+  Keyed by its class (`billing/pay_invoice#call`), a full `Controller` (hooks,
+  CSRF, `render`), helper `billing_pay_invoice_path(...)`. Do not also route it
+  in `config/routes.sl`: the same verb + path declared twice stops the boot. A
+  route line in a class that is not `< Action` is an error.
