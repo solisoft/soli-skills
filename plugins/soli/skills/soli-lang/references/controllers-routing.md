@@ -201,3 +201,29 @@ unverified here). Shared logic belongs on a base controller/model/service —
 two files declaring the same top-level name make `soli serve` refuse to boot.
 `app/helpers/*.sl` functions are visible in views only; model classes are not
 resolvable from `.slv` templates — compute in the controller.
+
+## Feature slices (`app/features/`, since 3.2.0)
+
+One folder per use case, files loaded by their name: `*_controller.sl` with the
+controllers, `*_job.sl` with the jobs, a file calling `subscribe(…)` with the
+subscribers, `*_spec.sl` never (run by `soli test`), the rest with the models.
+
+```
+app/features/billing/pay_invoice/
+├── pay_invoice.sl              # module Billing / class PayInvoice — static def call(...)
+├── pay_invoice_controller.sl   # module Billing / class PayInvoiceController < Controller
+├── show.html.slv               # its views (unreleased, after 3.2.1)
+└── pay_invoice_spec.sl
+```
+
+- The controller's route key comes from its **class**, not its folder:
+  `Billing::PayInvoiceController` → `"billing/pay_invoice#create"` in
+  `config/routes.sl`. A `*_controller.sl` without a `…Controller` class stops the boot.
+- Views (unreleased, after 3.2.1): `billing/pay_invoice/show` is looked up in the
+  folder of the controller keyed `billing/pay_invoice` (or
+  `app/features/billing/pay_invoice/`) before `app/views/`; implicit views,
+  `render("x")` and `partial("billing/pay_invoice/line")` (`_line.html.slv`) included.
+  Layouts stay in `app/views/layouts/`. Through 3.2.1 a slice's views live in
+  `app/views/billing/pay_invoice/`.
+- `soli generate feature billing/pay_invoice` writes the use case, controller,
+  spec and route (unreleased: after 3.2.0).
