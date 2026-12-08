@@ -295,10 +295,14 @@ replica_delay = 2                 # seconds a client that wrote keeps reading th
   POST/job or after a write. `current_role()` → `"reading"` / `"writing"`.
   Both verified on the VM and the tree-walker; `with_role` without a block
   raises.
-- Once a request has read a replica, `save`/`update` write only fields changed
-  since load + the keys given to `update(…)`/`save(…)` (never the stale rest).
-  In such a request, reassign a nested Hash/Array field after mutating it in
-  place, or the change is not written.
+- `save`/`update` on a loaded record write only fields changed since load + the
+  keys given to `update(…)`/`save(…)` + every Array/Hash field (in-place
+  changes are invisible to dirty tracking), since 3.2.3 (before: every field;
+  only after a replica read: changed fields). A save that changed nothing is not
+  written (`_updated_at` stays: `touch`). A record holding a list still
+  overwrites it on save: append from concurrent requests with
+  `record.push_to("tags", v)` / `add_to_set` / `pull_from` (3.2.3, SoliDB only:
+  raise on SQL), one atomic UPDATE, answering the stored list.
 - `--dev`: the dev bar's DB panel header shows `ROLE READING|WRITING` and
   tags each query `replica`/`primary`; `dev_queries()` entries gain
   `replica: true/false` (key absent when no connection has replicas).
