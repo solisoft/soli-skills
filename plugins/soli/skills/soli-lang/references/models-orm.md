@@ -301,8 +301,10 @@ replica_delay = 2                 # seconds a client that wrote keeps reading th
   only after a replica read: changed fields). A save that changed nothing is not
   written (`_updated_at` stays: `touch`). A record holding a list still
   overwrites it on save: append from concurrent requests with
-  `record.push_to("tags", v)` / `add_to_set` / `pull_from` (3.2.3, SoliDB only:
-  raise on SQL), one atomic UPDATE, answering the stored list.
+  `record.push_to("tags", v)` / `add_to_set` / `pull_from` (3.2.3 on SoliDB;
+  SQL document tables since #1313, unreleased; tables with real columns raise),
+  one atomic UPDATE, answering the stored list. Equality is exact JSON
+  equality; a field holding a non-list raises.
 - `--dev`: the dev bar's DB panel header shows `ROLE READING|WRITING` and
   tags each query `replica`/`primary`; `dev_queries()` entries gain
   `replica: true/false` (key absent when no connection has replicas).
