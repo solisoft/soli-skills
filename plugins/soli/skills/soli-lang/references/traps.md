@@ -54,6 +54,8 @@
 | Trap | Do this |
 |---|---|
 | `soli generate migration x` doesn't exist | `soli db:migrate generate x` |
+| A LiveView template raises `Undefined variable 'x'` for a state key the state lacks (a view would read nil) — the first render runs on `connect`'s state, often `{}` (seen on 3.1.0) | have the handler give every key the template reads a value: `{"handle": nil, "items": []}.merge(event_data["state"] ?? {})` |
+| A LiveView handler cannot tell which record its mount is about: `connect` had empty `params` up to 3.3.0, so pages shipped a `SoliLiveView.hooks` hook doing `pushEvent("mount", …)` | main after 3.3.0 (#1318): put it in the mount URL, `data-liveview-url="/live/socket/stock?handle=x"`, and read `event_data["params"]["handle"]` on `connect`; in a room, `params["room"]` is the accepted room: check it matches before trusting the handle |
 | `Model.find(id)` raises → 404 | never nil-check after it; `find_by`/`first_by` for nil |
 | `before_*` callback whose value is `false` aborts the save (`@flag \|\|= false` as last line!) | end callbacks with `true` |
 | `record.update(attrs)` skips callbacks | assign fields, then `record.save` |
