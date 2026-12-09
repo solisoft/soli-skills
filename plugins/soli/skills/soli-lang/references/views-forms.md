@@ -171,7 +171,17 @@ fetch/htmx (`X-CSRF-Token` header).
 `soli generate component post_card` writes
 `app/views/components/post_card.html.slv`; render with
 `<%- component("post_card", {"title": "x"}) %>` (generator output; rendering
-not verified here). `component("card", {"post": post, "cache": true})`
+not verified here). `soli generate component post_card --class` also writes
+`class PostCardComponent < Component`. `Component` is an empty builtin.
+Its props become the instance's fields, `before_render` runs first, and the
+view reaches the instance as `this`: `<%= this.heading %>`, `this.tag("x")`.
+Through 3.2.1 a component view did not reach the instance's methods:
+`this.css()` / `this.tag("x")` raised "Cannot call non-function value" (500)
+and a bare `this.css` read the prop `css`, nil when there is none. Fixed after
+3.2.1; on 3.2.1 pass the value as a prop or use a helper (a field set in
+`before_render` is not seen either).
+A hand-written component class does not have to extend it. `component()`
+stays the render helper. `component("card", {"post": post, "cache": true})`
 memoizes the HTML in the KV cache under a key derived from the data (a record
 by its class and fields; its relations are not part of the key, so bound it
 with `"cache_ttl"`); `"cache": "name"` sets the key. Every key includes the
