@@ -17,7 +17,7 @@
 | `s.upper` / `s.lower` | `s.upcase` / `s.downcase` | static type error, or `Cannot access property 'upper' on String` at runtime |
 | `s[1..3]` / `s.slice(0, 3)` | `s.substring(0, 3)` | type error |
 | `"%.2f" % x`, `format(...)` | `x.round(2)` / `I18n.format_number` | not supported |
-| `case x when …` | `match x { … }` | parse error |
+| `case x when …` on Soli ≤ 3.3.0 | `match x { … }`, or an `if`/`elsif` chain (`case`/`when` parses on main after 3.3.0, #1320) | parse error |
 | `loop do … end` | `while true … end` | parse error |
 | `"\(name)"`, `"${name}"` | `"#{name}"` | lexer error / literal text |
 | `@"raw"`, `[[raw]]` | `"""raw"""`, `r"raw"` | parse error / nested array |

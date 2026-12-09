@@ -238,8 +238,22 @@ xs.map { |x| next if x < 0; x * 2 }   # a skipped element is nil, not dropped
 3.times { print("hi") }     # a block may leave out the index
 ```
 
-No `case/when` (use `match`), no `if … then … else … end` as an expression on
-one line, no `loop do`.
+```soli
+# case / when — on main after 3.3.0 (#1320); a parse error up to 3.3.0: use `match`
+label = case status
+when "draft", "review" then "pending"   # several values: any of them
+when 1..5 then "a range contains it"    # `...` leaves the end out
+when Animal, Int then "a class: is_a"   # built-in types too: Int, Float, String, Array, Hash
+else "other"                            # no match, no else: nil
+end
+case                                    # no subject: the first true `when`
+when n < 0 then "neg"
+else "pos"
+end
+```
+
+`case` is a value like `if`; to destructure or bind names, use `match`. No
+`if … then … else … end` as an expression on one line, no `loop do`.
 
 ## Functions
 
