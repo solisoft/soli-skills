@@ -73,6 +73,11 @@ only goes where every member fits; reading one gives `Any` (no narrowing).
 Between a block's pipes the `|` closes them — write `|x: (Int | String)|`.
 Both engines check union return types.
 
+A function declared `-> Float` (or `-> Float?`, `-> Float | String`) returns an
+Int as that number as a Float, return types checked or not (after 3.3.4):
+`def total -> Float` ending on `[].sum` returns `0.0`. Up to 3.3.4 it raised
+"expected to return Float, got int" — `.sum.to_f` is no longer needed.
+
 Generics: `class Box<T>` (brackets against the name; `class B<A` is still
 inheritance), `def first<T>(xs: T[]) -> T`, `def map<U>(f: (T) -> U) ->
 Box<U>`, annotations `Box<Int>`, `Hash<String, Int>`, `Array<Int>`. Erased at
@@ -403,7 +408,9 @@ Person.kind
   2.34.0 it raised "Undefined variable 'save'"; write `@save` there.
 - `const MAX = 10` in a class body is a class constant (since 2.35.0): a
   bare `MAX` reads it in the class's instance and static
-  methods, constructor and the blocks inside them; outside it is `Klass.MAX` or
+  methods, constructor and the blocks inside them, and in the class body's own
+  calls (`validates("kind", {"inclusion": KINDS})`; 3.2.0 to 3.3.4 raised
+  "Undefined variable" there — write the list out, or `Klass::KINDS` outside a module); outside it is `Klass.MAX` or
   `Klass::MAX`, and `@MAX` / `obj.MAX` still work. A parameter or local named
   `MAX` wins in its method. Up to 2.34.0 only `@MAX` worked: bare `MAX` was an
   undefined variable and `Klass.MAX` raised.
