@@ -597,9 +597,15 @@ and failed on Postgres/MySQL, and `list_indexes` did not exist on SQL. The
 generator's stub also lists SQL-only helpers (`db.create_table("users",
 {...columns})`, `db.add_index`, `db.add_column`, `db.rename_column`,
 `db.drop_column`, `db.execute`) and SoliDB `db.query("SDBQL")` — unverified
-here. Two migration files with the same version stop `db:migrate` with an
-error naming both (since 2.36.3; before, one was skipped silently); the
-generators pick a free version.
+here. The generators pick a free version. Versions are unique per
+connection. On main (unreleased), the runner resolves implicit targets before
+checking duplicates and orders versions numerically. Before rollback it
+checks every selected migration's connection, version and recorded name
+against the histories in scope, even when the last file for a connection is
+gone. Restore missing or renamed files and fix history read errors before
+retrying. With `--tenant KEY` only tenant databases participate. On SoliDB,
+`db:migrate up --tenant KEY` creates the tenant database on first use and
+keeps migration history there. Skip the SQL-only `db:create`.
 
 Concerns: `app/models/concerns/x.sl` (`module X … end`, `included do … end`,
 `class_methods do … end`) + `include X` in a model. Up to 2.36.2 a concern in

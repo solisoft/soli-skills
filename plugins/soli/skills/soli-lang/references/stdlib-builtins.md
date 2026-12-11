@@ -104,6 +104,15 @@ rows.pluck("n")
 rows.map(&:n).sum         # &:name reads a key, a field, or calls a method
 ```
 
+On main (unreleased), `sum_by` includes Decimal fields and skips missing
+or non-numeric fields. Both `sum` and `sum_by` follow the order of addition,
+including promotion and overflow. `avg` and `avg_by` include Decimal values
+and return Float. Fractional Float keys stay distinct in hashes and groups.
+An Int compares exactly with a Float or Decimal, including in `sort`, `min`
+and `max`. `Money.format` and `Money.allocate` handle amounts beyond 64-bit
+minor units. Allocation raises if a weighted amount or share is out of range.
+`Money.add`, `Money.sub` and `Money.mul` raise on decimal overflow.
+
 Missing: `each_slice`, `reduce(init) { }`, `max_by { }`, array `-`.
 
 ## Hash methods
