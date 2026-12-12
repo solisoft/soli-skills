@@ -103,6 +103,17 @@ unknown members, non-callables and wrong arity; `strict` also requires every
 parameter and return type (`E0404`; `&block` and constructors' return exempt,
 a def returning nothing writes `-> Void`).
 
+For known functions and methods, use the declared parameter names. Named
+arguments can skip defaults and have the same type checks as positional ones.
+Unknown labels and missing required named arguments report `E0405`. Strict
+mode also rejects duplicate bindings. Explicit array and hash types constrain
+mutations through direct aliases, including hash keys and values. Untyped
+literals remain dynamic. `soli fmt` preserves explicit `: Any` annotations.
+
+In strict mode guard nullable receivers before use (`E0406`), for example
+with `return "" if s.nil?`. Both branches of a final `if` or `unless` must
+satisfy the declared return type.
+
 `soli check` also reads the views' code (`--no-views` skips): a misspelt
 helper, a wrong argument count or an unknown member of a known class is
 reported; `@x` and bare names a partial is passed are not. An undefined
