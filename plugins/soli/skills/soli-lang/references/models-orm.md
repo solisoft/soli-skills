@@ -607,6 +607,15 @@ retrying. With `--tenant KEY` only tenant databases participate. On SoliDB,
 `db:migrate up --tenant KEY` creates the tenant database on first use and
 keeps migration history there. Skip the SQL-only `db:create`.
 
+`redo` validates the history and replays only the last applied file. Pending
+files stay pending. `down --to VERSION` requires a file and an applied record
+for the target. Restore files flagged `up (missing file)` by `status`.
+SQLite aliases of the same file share one history. On SQLite and native
+PostgreSQL a transaction covers each migration and its history update,
+including both halves of `redo`. Keep transaction control out of `db.execute`.
+Run operations that require autocommit separately. Other connections,
+external effects and other adapters have no such guarantee.
+
 Concerns: `app/models/concerns/x.sl` (`module X … end`, `included do … end`,
 `class_methods do … end`) + `include X` in a model. Up to 2.36.2 a concern in
 that folder loaded after the models and the app failed to boot ("Undefined
