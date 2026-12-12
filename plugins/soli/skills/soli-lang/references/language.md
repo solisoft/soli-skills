@@ -681,6 +681,12 @@ All modules share one global namespace: a same-named top-level `def` elsewhere
 replaces yours. Inside an app, models/controllers/helpers are auto-loaded —
 don't import them.
 
+## Saving formatted files
+
+`soli fmt` writes beside the target and replaces it on success. Keep the
+parent directory writable. On Unix, use `soli fmt --stdin` for a file with
+multiple hard links or when replacement would change its owner or group.
+
 ## Comments
 
 `#` only. `//` still parses but `soli fmt` rewrites it and the docs standard is `#`.
