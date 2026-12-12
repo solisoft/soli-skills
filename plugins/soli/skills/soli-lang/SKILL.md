@@ -96,6 +96,13 @@ Errors: `throw` (there is **no `raise`**), `try / catch e / finally / end`,
 typed `catch NotFound e`, `DomainError` subclasses become a 422 when uncaught
 in a request.
 
+On unreleased Soli, register cleanup with `defer file.close` or
+`defer do … end` inside a function, method, constructor or lambda. The whole
+action runs at function exit, including on exceptions. It reads captured
+variables then. Actions run in reverse order, even when one raises. The
+last cleanup error wins. Use `try … finally` for per-iteration cleanup or
+when targeting Soli 3.4.1 and earlier.
+
 ## Code style (authoritative — matches the repo's CLAUDE.md)
 
 - **`@field`, not `this.field`**, in instance methods and constructors. `this`
