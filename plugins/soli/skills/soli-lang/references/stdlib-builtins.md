@@ -737,3 +737,7 @@ Strings use `min_length`/`max_length`; `V.string().min(2)` raises
 `Cache.*` and `KV.*` need SoliKV (`Cache.set` failed without it);
 `RateLimiter`, `S3`, `Imap`, `embed`/`llm_generate` — see the app's
 `docs/builtins.md`.
+
+### Cron scheduling
+
+SQLite, PostgreSQL and MySQL recheck the enabled flag when claiming a cron occurrence. Disabling the schedule before the claim prevents enqueueing.

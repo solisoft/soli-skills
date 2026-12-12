@@ -108,11 +108,11 @@ arguments can skip defaults and have the same type checks as positional ones.
 Unknown labels and missing required named arguments report `E0405`. Strict
 mode also rejects duplicate bindings. Explicit array and hash types constrain
 mutations through direct aliases, including hash keys and values. Untyped
-literals remain dynamic. `soli fmt` preserves explicit `: Any` annotations.
+literals remain dynamic. Use positional array arguments. `push` takes one value and `insert` takes an index and one or more values. Declared element types also apply to `<<`, `+`, `+=` and spreads in typed array literals. `soli fmt` preserves explicit `: Any` annotations.
 
 In strict mode guard nullable receivers before use (`E0406`), for example
 with `return "" if s.nil?`. Both branches of a final `if` or `unless` must
-satisfy the declared return type.
+satisfy the declared return type. Short-circuit guards such as `s != nil && s.upcase == "A"` protect the right operand. Reassignment invalidates guards. A nullable call result or `s&.upcase` still needs a fallback for a non-nullable return.
 
 `soli check` also reads the views' code (`--no-views` skips): a misspelt
 helper, a wrong argument count or an unknown member of a known class is
