@@ -172,6 +172,11 @@ Read `.similar(...).all` first. Bulk `update_all` and `delete_all` on a
 ranked search raise. Restrict a fresh query to the matching keys and skip
 writing when the result is empty.
 
+On soft-delete models, QueryBuilder writes default to live records.
+`only_deleted()` targets archived rows and `with_deleted()` includes both.
+`delete_all` permanently removes the selected rows. Bulk writes after
+`only_deleted()` raise on models without `soft_delete`.
+
 A database error raises from every terminal — `.first`, `.exists.first`, the
 aggregates, `.all`, `.count`, `update_all`, `delete_all`, `record.delete`:
 none answers nil,
