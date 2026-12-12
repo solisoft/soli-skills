@@ -732,6 +732,12 @@ bad["errors"].map { |e| e["field"] }   # ["email", "password"]
 Strings use `min_length`/`max_length`; `V.string().min(2)` raises
 `Cannot access property 'min' on Hash`.
 
+### Cancellation
+
+`Job.cancel(id)` marks the job `cancelled` before deleting the row. If
+cleanup fails the row can remain visible, but `Job.retry(id)` cannot
+requeue it and workers cannot claim it.
+
 ## Not verified here (need services)
 
 `Cache.*` and `KV.*` need SoliKV (`Cache.set` failed without it);
