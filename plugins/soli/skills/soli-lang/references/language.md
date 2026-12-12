@@ -681,6 +681,13 @@ All modules share one global namespace: a same-named top-level `def` elsewhere
 replaces yours. Inside an app, models/controllers/helpers are auto-loaded —
 don't import them.
 
+## Dependency files
+
+Restore a malformed `soli.lock` from version control before changing
+dependencies. `soli add`, `soli remove`, `soli install` and `soli update NAME`
+stop on a lock file read or parse error. Each file is replaced separately.
+Check both `soli.toml` and `soli.lock` if a subsequent save fails.
+
 ## Saving formatted files
 
 `soli fmt` writes beside the target and replaces it on success. Keep the
