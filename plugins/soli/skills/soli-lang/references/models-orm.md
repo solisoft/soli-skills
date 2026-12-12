@@ -168,6 +168,10 @@ Terminators and what they actually return:
 | `.where(...).delete_all` | bulk delete of the matching rows |
 | `Model.paginate({"page": 1, "per": 20})` | `{records => [...], pagination => {page, per, total, total_pages}}` |
 
+Read `.similar(...).all` first. Bulk `update_all` and `delete_all` on a
+ranked search raise. Restrict a fresh query to the matching keys and skip
+writing when the result is empty.
+
 A database error raises from every terminal — `.first`, `.exists.first`, the
 aggregates, `.all`, `.count`, `update_all`, `delete_all`, `record.delete`:
 none answers nil,
