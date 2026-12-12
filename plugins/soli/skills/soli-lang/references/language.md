@@ -114,6 +114,10 @@ In strict mode guard nullable receivers before use (`E0406`), for example
 with `return "" if s.nil?`. Both branches of a final `if` or `unless` must
 satisfy the declared return type. Short-circuit guards such as `s != nil && s.upcase == "A"` protect the right operand. Reassignment invalidates guards. A nullable call result or `s&.upcase` still needs a fallback for a non-nullable return.
 
+In strict mode, `!s.nil? && s.upcase == "A"` protects the call just like
+`s != nil && s.upcase == "A"`. The right side of `!s.nil? || ...` can run
+when `s` is nil.
+
 `soli check` also reads the views' code (`--no-views` skips): a misspelt
 helper, a wrong argument count or an unknown member of a known class is
 reported; `@x` and bare names a partial is passed are not. An undefined
