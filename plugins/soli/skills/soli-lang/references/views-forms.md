@@ -14,9 +14,11 @@ Layout: `app/views/layouts/application.html.slv`, which outputs the page with
 | `<%# comment %>` | dropped |
 | `-%>` | swallows the following newline |
 
-**Never wrap in `h()` or `attr()` inside `<%= %>`** — it escapes twice
-(`<%= h("<i>") %>` → `&amp;lt;i&amp;gt;`; `<%= attr("/a?x=1&y=2") %>` →
-`&amp;amp;`). `soli lint` flags it (`idiom/redundant-template-escape`).
+Use `<%= x %>` in quoted HTML attributes on every version. On unreleased
+Soli after 3.5.0, a direct `<%= attr(x) %>` also escapes once. Keep the
+whole value inside the call. A stored result or a concatenation still
+receives normal HTML escaping. `<%= h(x) %>` and `<%= html_escape(x) %>`
+escape twice and trigger `idiom/redundant-template-escape`.
 Untrusted HTML through `<%-` must go through `sanitize_html(...)` first
 (documented, not verified here).
 

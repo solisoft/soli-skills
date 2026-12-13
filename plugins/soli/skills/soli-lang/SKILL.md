@@ -161,7 +161,8 @@ when targeting Soli 3.4.1 and earlier.
     `.present?`/`.blank?`, `xs.any?`/`.empty?`, `n > 0`. `x || default` keeps a
     blank text: `x.blank? ? default : x`. `soli lint` flags conditions that can
     no longer fail (`smell/always-true`).
-10. `<%= h(x) %>` and `<%= attr(x) %>` double-escape — `<%=` already escapes.
+10. `<%= h(x) %>` double-escapes. Use `<%= x %>` in quoted attributes.
+    On unreleased Soli after 3.5.0, a direct `<%= attr(x) %>` also escapes once.
 11. `Model.find` raises (→ 404 in a request); `find_by`/`first_by` return nil.
     Never nil-check after `find`.
 12. Migrations: `soli db:migrate generate <name>` — `soli generate migration`

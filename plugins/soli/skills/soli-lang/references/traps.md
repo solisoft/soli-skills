@@ -67,7 +67,7 @@
 | `record.save` / `update` on a row deleted meanwhile | writes nothing and answers `false` (after 2.40.0, every adapter; the SQL adapters used to re-insert the row). `touch` raises; `Model.update(id, …)` returns the `"Error: … not found"` string. Create-if-missing is `Model.upsert(key, data)` |
 | `redirect("https://…")` raises (500) | local paths only (`redirect_external` per docs) |
 | `halt` / `forbidden()` / `find` miss inside `rescue`/`try` get swallowed | keep them outside |
-| `<%= h(x) %>` / `<%= attr(x) %>` escape twice | plain `<%= x %>` |
+| `<%= h(x) %>` escapes twice, as does `<%= attr(x) %>` through 3.5.0 | plain `<%= x %>` |
 | `<%= partial(...) %>` shows markup as text | `<%- partial(...) %>` |
 | Model classes in `.slv` → 500 | compute in the controller |
 | Two files with the same top-level `def`/`class` → `soli serve` refuses to boot | put shared logic on a class |
