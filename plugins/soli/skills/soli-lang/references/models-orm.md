@@ -153,6 +153,19 @@ Post.published.count                                  # scope; Post.published() 
 Post.where({...}).to_query                            # the generated SDBQL + binds
 ```
 
+**Order before pagination.** `Post.order("title").limit(20).all` sorts the
+whole query. For an array of model instances use `posts.sort_by { |p| p.title }`.
+On 3.7.3 `sort_by("title")` reads hash keys and can leave models in input order.
+
+**Array filters on SoliDB.** Inspect `query.to_query` before debugging the
+data. Soli prefixes bare names in string filters. On Soli 3.7.3 with SoliDB
+3.8.2, `Item.where("@k IN doc.list[*].field", {"k": value})` preserved the
+path and matched the fixture. If the generated path contains `[*].doc.field`,
+check the deployed Soli version. A separate rewrite still affects
+`ANY t IN doc.list SATISFIES t.field == @k`, producing `ANY doc.t` and
+`doc.SATISFIES`. For that simple equality use the membership filter above.
+For more complex predicates see [Raw SDBQL](#raw-sdbql-solidb).
+
 Terminators and what they actually return:
 
 | Call | Returns |
@@ -490,8 +503,24 @@ users = @sdbql{
 }
 ```
 
-`#{}` inside `@sdbql{}` is bound as a parameter, not interpolated. Returns raw
-documents. (Not verified here — needs SoliDB; see the `solidb` skill.)
+Bind values through variable names such as `#{min_age}`. The block returns raw
+rows. When bypassing the ORM, preserve any tenant, visibility and soft-delete
+filters that apply to the query. A quantified filter tested on Soli 3.7.3 and
+SoliDB 3.8.2 for an unscoped collection is
+
+```soli
+value = "A"
+keys = @sdbql{
+  FOR d IN items
+  FILTER ANY t IN d.list SATISFIES t.field == #{value}
+  RETURN d._key
+}
+```
+
+For a purge, verify the target keys on a disposable fixture. `REMOVE … OPTIONS
+{ignoreErrors: true}` can hide a missing key. Check `RETURN OLD._key` or the
+cursor's `deleted` count and read back the remaining keys. See the `solidb`
+skill for write options.
 
 ## Migrations
 

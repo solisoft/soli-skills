@@ -1,14 +1,14 @@
 ---
 name: soli-lang
-description: Use when writing, reading, reviewing or debugging Soli code — the Ruby-like language and MVC web framework (Rust-implemented, `soli` binary). Triggers on .sl / .html.slv files, soli.toml, config/routes.sl, `soli serve` / `soli test` / `soli new` / `soli generate` / `soli db:migrate`, Soli controllers (`< Controller`), models (`< Model`), ERB views, middleware, migrations and `describe`/`test` specs. Covers syntax, idiomatic style, framework APIs and the traps where Ruby or JS habits silently break.
+description: Use when writing, reading, reviewing or debugging Soli code in the Ruby-like language and MVC web framework. Covers .sl and .html.slv files, soli.toml, config/routes.sl, Soli CLI commands (serve, test, new, generate, db:migrate), Controller and Model subclasses, ORM queries, ERB views, middleware, migrations and describe/test specs. Includes silent failures in request handling, collection operations and parallel tests.
 ---
 
 # Soli
 
-Soli looks like Ruby but is not Ruby. Code that "looks right" often parses and
-then misbehaves. Everything here was checked against `soli` 2.28.2 and
-rechecked on 2.36.3 (anything marked "unreleased" is on `main` only); when in
-doubt, **run it**: `soli -e 'print(...)'` or `soli file.sl`.
+Check `soli --version` and the app's `soli_version` before relying on an example.
+The original checks used 2.28.2 and 2.36.3. See [silent failures](references/traps.md#silent-failures-in-soli-373)
+for cases tested on 3.7.3. Reproduce language questions with `soli -e 'print(...)'`
+or `soli file.sl` and HTTP behavior with a request spec.
 
 ## Verification loop (do this before saying "done")
 
@@ -128,6 +128,8 @@ when targeting Soli 3.4.1 and earlier.
 - **No `let` by default, no semicolons.**
 - **Controllers**: every public action has a route comment right above it
   (`# GET /posts/:id`); helpers are `_name`, under `private`, called `@_name(...)`.
+  Read the path ID from `req["params"]["id"]`. A form field can overwrite `params["id"]`.
+  Finish actions that build a data hash with `render(...)` or `render_json(...)`.
   View data goes through `@fields`, not a hash passed to `render`.
 - **Intelligible names** — no `p`, `r`, `qb`. Short names only for `i`, `j`,
   obvious block params.
@@ -166,7 +168,8 @@ when targeting Soli 3.4.1 and earlier.
     Never nil-check after `find`.
 12. Migrations: `soli db:migrate generate <name>` — `soli generate migration`
     does not exist.
-13. In a block, `next` skips one element (`map` keeps a nil for it) and `break`
+13. `return` inside `each do … end` leaves only the block. Use `for x in xs`
+    for an early method return. `next` skips one element (`map` keeps a nil for it) and `break`
     stops the whole iterator, which answers nil (since 2.36.0). On 2.36.0–2.36.2
     under `soli serve` a `next` in a block ended the loop — run ≥ 2.36.3.
 14. 3.0 is a major version: besides 2 and 9 above, a call refuses what it does
@@ -193,7 +196,7 @@ class PostsController < Controller
   static {
     this.layout = "application"
     this.before_action(:show, :edit, :update, :destroy) = fn(req) {
-      @post = Post.find(params["id"])
+      @post = Post.find(req["params"]["id"])
       req
     }
   }
@@ -275,7 +278,7 @@ of a JS/Python name (`pad_start` → `did you mean 'lpad'?`) — read the hint.
 | `references/controllers-routing.md` | routes, resources/helpers, actions, request access, response shapes, before_action, halt, JSON APIs, uploads |
 | `references/models-orm.md` | Model API, validations, callbacks, associations, I18n (validation messages, names, translated fields), query builder, aggregates, row-level multi-tenancy (`tenant_owned`, `across_tenants`), grouped, transactions, migrations' `db` API, SQLite setup |
 | `references/views-forms.md` | ERB `.html.slv`, escaping, loops, partials, layouts, form_with, button_to, csrf, components |
-| `references/testing.md` | spec DSL, hooks, assertions, E2E client, assigns/view_path, coverage, .env.test |
+| `references/testing.md` | spec DSL, hooks, assertions, E2E client, assigns/view_path, coverage, .env.test, worker databases, shared fixtures, jobs and mail |
 | `references/middleware-sessions-security.md` | middleware directives, sessions, cookies, flash, CSRF, permit, SSRF |
 | `references/cli.md` | `soli new/serve/test/fmt/lint/check/routes/db:*`, generators (`auth --passkeys/--two-factor`, `saml`, `audit`, `oauth`, scaffold), profiler, `soli dap`/`lsp`, code graph |
 | `references/traps.md` | the footgun cheatsheet — skim before writing code |

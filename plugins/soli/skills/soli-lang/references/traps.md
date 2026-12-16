@@ -1,11 +1,32 @@
-# Footgun cheatsheet (rows verified on soli 2.28.2; rechecked on 2.36.3)
+# Soli troubleshooting
+
+## Silent failures in Soli 3.7.3
+
+The checks below used Soli 3.7.3 and SoliDB 3.8.2. For older projects check
+the version notes below, especially the range change in 3.0.
+
+| Symptom | First check |
+|---|---|
+| An action ends with a hash and sends an empty 200 | Check for a `status` key without `body` or a missing implicit view. Use [explicit rendering](controllers-routing.md#response-shapes) and assert on the body. |
+| A form submission finds the wrong record or returns 404 | Read the path ID from `req["params"]["id"]`. In `params`, form fields override query values which override path values. |
+| `models.sort_by("rank")` keeps the input order | String keys read hashes. Use `models.sort_by { \|row\| row.rank }` or `Item.order("rank").all`. |
+| `where` misses a nested array match | Inspect [`.to_query`](models-orm.md#querying). `@k IN doc.list[*].field` worked here. `ANY … SATISFIES` acquired invalid `doc.` prefixes. |
+| A purge returns `[]` | Check `deleted` or `RETURN OLD._key`. `REMOVE` with `ignoreErrors` deleted matching rows here and hid a missing key. |
+| `return` inside `each do … end` leaves the method running | It exits the block only. Use `for x in xs` with `return` for a method exit (lint `smell/return-in-block`). |
+| A missing index selects the last level | `levels[index ?? -1]` reads `levels[-1]`. Check for nil and invalid bounds first. |
+| `{key => value}` always creates `"key"` | For a variable key, initialize `h = {}` then assign `h[key] = value`. |
+| `substring(3, 5)` yields two characters | The end index is exclusive. For a count use `substring(start, start + count)`. |
+| A loop runs once too often | In Soli 3 `0..n` includes `n`. Use `0...n` for `n` iterations (lint `smell/range-end`). |
+| A raw database query passes alone and fails in parallel | Supply `db_name()` to `Solidb` for the [worker database](testing.md#isolation-in-request-specs). |
+| Creating a second fixture changes the first | Check for reassignment of an outer variable. Use `let` for a helper-local binding and compare record keys. |
+| A job has already left `pending` | For enqueue checks, isolate the test queue and set `SOLI_JOB_WORKERS=0` in `.env.test`. Use `perform_now` for handler tests. |
+| `Mailer.deliveries()` is empty after an HTTP request | The test server has a separate buffer. [Test delivery on the same thread](testing.md#isolation-in-request-specs). |
 
 ## Ruby / JS habits that fail
 
 | You'd write | Soli | What happens otherwise |
 |---|---|---|
 | `raise "x"` / `raise("x")` | `throw "x"` | `Undefined variable 'raise'` |
-| `0..xs.length` for the indexes | `0...xs.length` | since 3.0 `a..b` includes `b` (as in Ruby), so the last index is past the end; `soli lint` reports it as `smell/range-end`. On 2.x `a..b` excluded `b` and `...` did not parse |
 | `10 / 3 # => 3.33` | `10.to_f / 3` | Int / Int is integer division (`3`) |
 | `xs.reduce(0) { \|a, x\| a + x }` | `xs.reduce(fn(acc, x) acc + x, 0)` | "reduce expects a function argument" |
 | `xs.reduce(fn(acc) …, 0)` expecting `acc` | `fn(acc, x)` | a one-parameter reduce callback gets the `[acc, x]` pair |
@@ -32,7 +53,6 @@
 |---|---|
 | In an `if`/`unless`/`elsif`/`while`/`for`/`match` head a `{` with no `\|` after it is the statement's brace body, so `if xs.map { 5 }.length > 0` is a parse error (a `{ \|x\| … }` block works there since card #657) | give the block a parameter: `{ \|x\| … }` |
 | A zero-arg method that is not auto-called prints `<method array.tally>` | add `()`: `xs.tally()` |
-| `return` inside `xs.each do … end` to leave the method | `for x in xs … return x … end`, or `.find { }` / `.any? { }` | it leaves the block only, and `each` drops the value (`soli lint`: `smell/return-in-block`) |
 | Brace-less `fn(x) x * 2` / `\|x\| x * 2` on its own line swallows the next statements | always `fn(x) { x * 2 }` |
 | Last line of a method starting with `fn(` is read as a named declaration (parse error) | `return fn(x) { … }` |
 | `def name` without parens whose first body line starts with `(` | `def name()` |

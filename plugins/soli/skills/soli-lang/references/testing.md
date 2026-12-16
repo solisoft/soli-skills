@@ -1,4 +1,4 @@
-# Testing (verified on soli 2.28.2; rechecked on 2.36.3)
+# Testing
 
 Specs are `tests/**/*_spec.sl`, run with `soli test`. The runner needs a
 **`.env.test`** in the app root (it exits with ".env.test file not found"
@@ -34,6 +34,35 @@ records a spec needs and scope assertions to them. After 2.45.1,
 (slower: one 447-file suite 117 s → 147 s), the summary prints the runner's
 peak memory and the spec files that held 256 MB or more, and a response of
 10 MB or more is listed under its file (`⚠ GET /owners answered 388.2 MB`).
+
+## Isolation in request specs
+
+Checked with `soli test --jobs 2` on Soli 3.7.3 and SoliDB 3.8.2.
+
+- **Raw database client.** Prefer models or `db_query_raw`. For a raw client
+  use `db = Solidb(getenv("SOLIDB_HOST"), db_name())` with the configured test
+  host and authenticate as usual. In a parallel run `db_name()` returned
+  `probe_w1_test` while `getenv("SOLIDB_DATABASE")` still returned `probe_test`.
+  Compare the two when a spec passes alone but fails in the suite.
+- **Fixture overwritten after a second setup call.** Check outer bindings.
+  A helper assigning `customer = …` can overwrite a top-level `customer`
+  declared before the helper. Use `let customer = …` inside the helper and
+  return it. Keep separate locals in the test and compare the first record's
+  key before and after the second call. If the binding is unchanged, inspect
+  writes to the record and shared objects separately.
+- **Jobs.** A test server with job classes can consume `perform_later` before
+  the first assertion. To inspect the queue, set `SOLI_JOB_WORKERS=0` in
+  `.env.test` before starting the suite, keep other consumers off the test
+  database and check the specific job in `Job.list()`. To exercise the handler
+  directly use `MyJob.perform_now(args)`. With workers running, assert the
+  final effect with a bounded wait. A transient `pending` state can be missed.
+- **Mail.** The test delivery buffer is thread-local. In a mailer spec set
+  `Mailer.configure({"delivery_method": "test"})`, call `Mailer.clear_deliveries()`,
+  deliver with `deliver_now()` and inspect `Mailer.deliveries()` on that thread.
+  An HTTP request runs on the test server, which has its own buffer. Verify a
+  shared observable effect or use a test mailbox for an end-to-end assertion.
+
+## Running the suite
 
 A fresh app (since 2.35.0) ships specs for what `soli new` wrote — home
 controller, application helper, `authenticate` middleware, the `--eui` counter

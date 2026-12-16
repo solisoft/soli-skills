@@ -198,6 +198,10 @@ numbers[-1]                 # 3
 [[1, 2], [3]]               # nested array (not a string)
 ```
 
+Guard a missing index before lookup. For example, `levels[index ?? -1]`
+chooses the last level when `index` is nil. For zero-based positions use
+`return nil if index.nil? || index < 0 || index >= levels.length` first.
+
 `[1, 2, 3] - [2]` is `[1, 3]`: array difference drops every element equal to
 one on the right (on both engines since the post-2.29.3 VM fixes; the VM
 raised "Cannot subtract array from array" before).
@@ -216,6 +220,10 @@ row.key("abc")              # "key"
 person["name"]
 person.email = "a@b"        # dot assignment adds a key
 person["city"] = "Paris"
+key = "region"
+fields = {key => 9}         # {"key": 9} even though key holds "region"
+fields = {}
+fields[key] = 9             # {"region": 9}
 ```
 
 Iterate with `h.each do |key, value| … end` or `for key in h.keys`.
@@ -250,6 +258,7 @@ for i in range(0, 3)        # 0, 1, 2
 end
 5.times { |i| print(i) }
 xs.each do |x|
+  # return here exits this invocation of the block. Use for … in to return from a method.
   next if x.nil?            # in a block: skip this element, go on to the next
                             # (2.36.0–2.36.2 under `soli serve`: ended the whole loop — upgrade)
   break if x == :stop       # in a block: stop the iterator

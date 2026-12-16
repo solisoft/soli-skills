@@ -12,6 +12,11 @@ Env vars (`.env`): `SOLIDB_HOST` (`http://localhost:6745`), `SOLIDB_DATABASE`,
 `POST /auth/login` and reuses the JWT. A bare `soli script.sl` with those vars
 set and `class Post < Model end` works — handy for testing mappings.
 
+In parallel Soli specs pass `db_name()` to the client, for example
+`Solidb(getenv("SOLIDB_HOST"), db_name())` with the test host configured.
+On Soli 3.7.3 `getenv("SOLIDB_DATABASE")` can still name the shared base
+while the worker uses a different database. Authenticate the client as usual.
+
 ## Naming
 
 - Collection = snake_case plural of the class, `Model` suffix dropped:
@@ -64,8 +69,13 @@ Each value gets a bind var named `<field>__<op>_<n>`; conditions are ANDed.
 | `{"title": {"ne": nil}}` | `doc.title != @title__ne_1` |
 | `.where({...}).where("doc.views > @v", {"v": 6})` | `FILTER (doc.published == @published__eq_1) AND (doc.views > @v)` |
 
-The string form is spliced verbatim into `FILTER` — developer-trusted only;
-bind every external value.
+Use developer-controlled filter text and bind every external value. The
+Soli ORM prefixes bare identifiers with `doc.`. Inspect `.to_query` for
+unexpected prefixes before changing the data. On Soli 3.7.3 with SoliDB
+3.8.2, `@k IN doc.list[*].field` worked, while `ANY t IN doc.list SATISFIES
+t.field == @k` became `ANY doc.t IN doc.list doc.SATISFIES t.field == @k`.
+For that equality use the membership form. For a more complex quantifier,
+use [bound SDBQL](#raw-sdbql-from-soli) and retain any application scopes.
 
 ### Relations
 

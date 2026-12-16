@@ -34,7 +34,8 @@ t.replace("World", "Soli")   # replaces all
 "Hello".gsub("l", "L")       # "HeLLo"
 "Hello".sub("l", "L")        # "HeLlo"  (first only)
 "Hello".index_of("l")        # 2  — no start-offset argument
-"Hello".substring(0, 3)      # "Hel"   (s[0] works; s[1..3] and s.slice do NOT)
+"abcdefg".substring(3, 5)    # "de"   (start inclusive, end exclusive)
+"abcdefg".substring(3, 3 + 4) # "defg" (pass start + length for a count)
 "Hello".substring(2)         # "llo"   (to the end; substring(-3) = last 3)
 "héllo wörld".truncate(8)    # "héllo..." — counts characters, suffix (default "...") included; 2nd arg = suffix
 "hello".chars                # ["h","e","l","l","o"]
@@ -80,6 +81,7 @@ xs.any? { |x| x > 3 }      # any?/all?/none?/one? without a block: since 3.0 (be
 xs.count { |x| x > 1 }
 xs.select { |x| x > 1 } / xs.reject { |x| x > 1 }   # select == filter
 xs.sort_by { |x| -x }
+models.sort_by { |row| row.rank }   # string keys like sort_by("rank") read hash entries
 xs.sort_by { |x| [x.page, x.y] }   # tuple = composite key (unreleased; through 2.38.1 arrays compared equal and the order was kept)
 xs.each_with_index do |x, i|
   print("#{i}:#{x}")

@@ -45,7 +45,7 @@ class PostsController < Controller
 
     # hooks are wired by a startup scan of this exact syntax; restart after editing
     this.before_action(:show, :edit, :update, :destroy) = fn(req) {
-      @post = Post.find(params["id"])    # a miss raises → 404
+      @post = Post.find(req["params"]["id"])    # a miss raises → 404
       req                                # return req to continue
     }
   }
@@ -113,7 +113,9 @@ end
 
 | Read | Gives |
 |---|---|
-| `params["id"]` | route + query + body params merged |
+| `req["params"]["id"]` | path capture for `:id`, including in a `before_action` |
+| `params["id"]` | merged input. A query value overrides the path value and a form field overrides both (3.7.3) |
+| `req["query"]` / `req["form"]` | the separate query string and form fields |
 | `req["json"]` | parsed JSON body (`?? {}` when absent) |
 | `req["headers"]["x-api-key"]` | lowercase header names |
 | `req["method"]`, `req["path"]` | |
@@ -124,7 +126,7 @@ end
 
 | Return | Result |
 |---|---|
-| nothing special (sets `@fields`) | implicit render of `views/<controller>/<action>.html.slv` |
+| sets `@fields` and returns no explicit response | implicit render if `views/<controller>/<action>.html.slv` exists |
 | `render("posts/new")` | another view, same `@fields` |
 | `render("posts/new", {}, {"status": 422})` | with status |
 | `render("feed", {}, {"headers": {"Cache-Control": "public, max-age=60"}})` | extra headers, replacing a default of the same name (any case); options are `layout`/`status`/`headers` only — another key, a CR/LF in a value or a non-token name raises (unreleased after 2.32.0; up to 2.32.0 `headers` was silently dropped) |
@@ -136,6 +138,15 @@ end
 | `halt(403, "Forbidden here")` | raises → 403 text/plain, no `return` needed |
 | `throw SomeDomainError.new("msg")` | 422 (class `< DomainError`) |
 | `Post.find(missing)` | 404 |
+
+**Empty 200 after building a hash (3.7.3).** A last expression such as
+`@info = {"status": "draft"}` returns the hash. The `status` key selects a raw
+HTTP response even when it is a business field. Without `body` this can skip
+an existing view and send an empty 200. A plain `{"x": "value"}` allowed
+implicit rendering with a matching view and gave an empty 200 without one.
+Finish with `render("posts/show")` for HTML or `render_json(@info)` for JSON.
+In a request spec, check a marker in `res_body(response)` or a key in
+`res_json(response)` in addition to the status.
 
 `render("v", data)` never modifies `data`: `req`, `params`, `cookies` and the
 `@fields` go into a copy, so a `const` of defaults is safe to pass.
