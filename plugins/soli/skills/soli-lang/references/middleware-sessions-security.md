@@ -165,4 +165,16 @@ CSRF gate, as for any other request.
   `SOLI_HTTP_ALLOW_HOSTS=127.0.0.1:9090` in the environment and request that
   literal host.
 - Under `soli serve`, file builtins are jailed to the app directory.
+- After 3.7.5, gzip request bodies inflate to 32 MiB at most (was 80):
+  `SOLI_MAX_INFLATED_BODY_SIZE`.
+- After 3.7.5, `--dev` behind a proxy or tunnel treats a visitor whose
+  forwarding header names another machine as remote (no console, 404 on the dev
+  pages). nginx's bare `proxy_pass` sends no such header: add
+  `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`, or do not
+  publish a `--dev` server. The console runs code on the machine.
+- After 3.7.5, `/__soli/mobile` in production is 404 until `SOLI_MOBILE_TOKEN`,
+  or `SOLI_MOBILE_USER` and `SOLI_MOBILE_PASSWORD`, is set; `SOLI_ADMIN_*` alone
+  no longer turns it on.
+- `Crypto.canonical_json` raises on a hash holding both `1` and `"1"` (after
+  3.7.5).
 - `password_hash`/`password_verify` are Argon2id.

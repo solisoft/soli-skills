@@ -126,6 +126,7 @@ h = {"a": 1, "b": 2}
 h.keys / h.values / h.length / h.empty?
 h.has_key("a")              # true — NOT has_key?, key?, include?
 h.fetch("z", 0)             # 0
+h.fetch("z") { |k| "no #{k}" }  # calls the block after 3.7.5; before, it returned the block itself
 h["z"]                      # nil
 h.dig("a")                  # nested: {"a": {"b": 1}}.dig("a", "b")
 h.merge({"c": 3})
@@ -244,6 +245,8 @@ Spreadsheet.excel_sheets("book.xlsx")                  # {"Clients": [...], "Ven
   followed. `excel`/`excel_sheets` refuse a file over
   `SOLI_SPREADSHEET_MAX_BYTES` (50 MiB) or inflating past
   `SOLI_SPREADSHEET_MAX_INFLATED_BYTES` (512 MiB); a malformed file raises.
+  After 3.7.5 also past `SOLI_SPREADSHEET_MAX_CELLS` (10 million, blank cells
+  included): one value on the last row makes a huge grid.
 
 ## DateTime and Duration
 
@@ -322,7 +325,8 @@ JWT.verify(token, "", {"algorithm": "RS256", "key": pem, "audience": "client-id"
 # fails "InvalidIssuedAt"; a bare base64 public key as an HMAC secret raises
 # (a heuristic: URL-safe base64, hex DER or a JWK get through). `leeway` is
 # 0..31536000 (raises above). `authorized_party` does not replace `audience`:
-# pass both.
+# pass both. After 3.7.5 `subject` refuses a token that has no `sub`
+# (before, it verified).
 Markdown.to_html("# Hi")        # "<h1>Hi</h1>"
 # TOTP (since 2.36.3 for totp_secret / totp_step / qr_svg)
 secret = Crypto.totp_secret                 # 32 Base32 chars
@@ -426,7 +430,8 @@ record = WebAuthn.verify_registration(req["json"], {"challenge": challenge, "ori
 check = WebAuthn.verify_authentication(req["json"], {"challenge": challenge, "origins": [origin],
   "rp_id": "example.com", "public_key": passkey.public_key, "sign_count": passkey.sign_count})
 # check: credential_id, user_handle (the user_id string, nil if the authenticator sent none —
-#   for a username-less sign-in require check["user_handle"] == the passkey owner's id), sign_count, counter_regressed, flags
+#   for a username-less sign-in require check["user_handle"] == the passkey owner's id; or pass
+#   "user_handle" in expected: compared after 3.7.5, silently ignored before), sign_count, counter_regressed, flags
 # errors read "WebAuthn.verify_authentication(): expected public_key is missing",
 # "...: origin mismatch (expected X, got Y)", "...: challenge mismatch", "...: signature is invalid"
 ```
@@ -511,7 +516,13 @@ HTTP.get(url, {"headers": {"Authorization": "Bearer x"}, "timeout": 5})
   socket API exists.
 - SSRF guard: loopback/private hosts are refused. To reach a local sidecar,
   allow it explicitly, e.g. `SOLI_HTTP_ALLOW_HOSTS=127.0.0.1:9090` in the
-  environment, and use the literal host from that list in the URL.
+  environment, and use the literal host from that list in the URL. A name
+  (`billing.internal`) works after 3.7.5; before, only addresses did.
+- A multipart part `{"path": …}` must be inside the app root under serve and in
+  jobs (after 3.7.5): copy the file in, or pass `"bytes"`.
+- `HTTP.parallel` items take byte arrays and multipart bodies after 3.7.5
+  (before, such a body was sent empty).
+- `llm_generate` & co. give up after `SOLI_LLM_TIMEOUT_SECS` (600) after 3.7.5.
 - Branch on status with `HTTP.request`; a `try` around `get_json` catches the
   whole error page as a string.
 - Response header names are lowercase. `response["headers"]["set-cookie"]` is
@@ -601,7 +612,7 @@ warns once per process.
 router_websocket("/ws/room", "room#handle")
 
 # app/controllers/room_controller.sl — a top-level def; always return a hash
-def handle(event)                          # event: type, connection_id, message, headers, query
+def handle(event)                          # event: type, connection_id, message, headers, query, params
   if event["message"] == "join"
     Channel.join("lobby")                  # THIS connection; lands before the next line
     return {"send": "#{Channel.clients_in("lobby").length} here"}
@@ -625,6 +636,11 @@ realtime_bus()                                   # {backend, connected, publishe
   `broadcast_room` (most recently joined room), `broadcast_channel`
   (`{"channel": "user:42", "message": payload}`, a named room), `close`, `track` / `untrack` /
   `set_presence` (Phoenix-style presence). Non-string payloads JSON-encode.
+- After 3.7.5 `router_websocket("/ws/room/:id", …)` matches and the segment is
+  `event["params"]["id"]` (before, 404). A client that stops reading is closed
+  after `SOLI_WS_SLOW_CLIENT_SECS` (10), or at 1024 messages / 8 MB waiting
+  (before, it held up everyone's broadcast): reconnect in the browser's
+  `onclose` and send the current state on `"connect"`.
 - `Channel.join` / `Channel.leave` (and `ws_join` / `ws_leave`) raise outside a
   WebSocket handler ("only works inside a WebSocket handler") — from an action,
   there is no "current" connection. Outside `soli serve` (script, spec,
@@ -742,7 +758,9 @@ requeue it and workers cannot claim it.
 
 ## Not verified here (need services)
 
-`Cache.*` and `KV.*` need SoliKV (`Cache.set` failed without it);
+`Cache.*` and `KV.*` need SoliKV (`Cache.set` failed without it; after 3.7.5
+`KV.set` raises on a ttl that is not a positive Int, `"3600"` included, instead
+of storing the key for ever);
 `RateLimiter`, `S3`, `Imap`, `embed`/`llm_generate` — see the app's
 `docs/builtins.md`.
 

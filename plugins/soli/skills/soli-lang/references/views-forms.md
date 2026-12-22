@@ -185,7 +185,18 @@ stays the render helper. `component("card", {"post": post, "cache": true})`
 memoizes the HTML in the KV cache under a key derived from the data (a record
 by its class and fields; its relations are not part of the key, so bound it
 with `"cache_ttl"`); `"cache": "name"` sets the key. Every key includes the
-active locale.
+active locale. After 3.7.5 it includes the tenant too, and a derived key follows
+the controller `@ivars` the component reads; a component that reads the request
+(session, cookie, `params`) is not kept. A named key says the HTML is the same
+for everybody: `"cart-#{current_user.id}"` when it is not. **Through 3.7.5 a
+cached component could show one visitor's HTML to another.**
+
+Component blocks after 3.7.5: `<%= yield %>` without a block writes only the
+`"content"` it was passed, escaped (before, it wrote the controller's `@content`
+as raw markup: an XSS). A named slot belongs to its own component and is empty
+when not filled (before, a 500); `content_for?("header")` tells. Blocks nest in
+`form_with`, `content_for` and slots. Through 3.7.5 a component block in a
+layout printed the whole page in production only.
 A component file needs no leading `_`, and may have one: `component("x")` and
 `partial("components/x")` both find `components/x.html.slv`, else
 `components/_x.html.slv` (the `_` fallback since 2.33.0). Only a

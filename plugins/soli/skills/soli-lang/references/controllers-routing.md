@@ -151,6 +151,12 @@ In a request spec, check a marker in `res_body(response)` or a key in
 `render("v", data)` never modifies `data`: `req`, `params`, `cookies` and the
 `@fields` go into a copy, so a `const` of defaults is safe to pass.
 
+Response cache (after 3.7.5): a page whose view reads the database, a file, `KV`
+or the time is rendered every time. Before, production could keep its first
+render. Image variants (`?w=…`) are sent
+`Cache-Control: private`; `SOLI_ATTACHMENTS_PUBLIC_CACHE=1` lets a CDN keep them
+when every attachment is public.
+
 `halt`, `forbidden()` and a `find` miss are exceptions: a `rescue`/`try`
 around them swallows them and the request carries on.
 

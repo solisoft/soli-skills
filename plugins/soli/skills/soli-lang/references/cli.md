@@ -449,6 +449,27 @@ Lint rules seen firing: `idiom/nil-comparison`, `idiom/prefer-blank`,
 shadow on purpose). `smell/duplicate-methods` does not count `def x` and
 `static def x` as duplicates.
 
+`soli fmt` after 3.7.5 compares the program before and after, and leaves a file
+as it was when they differ. Through 3.7.5 it could rewrite
+`x = begin … rescue … end` into a lambda: check the diff.
+
+## Deploy, publish, install (after 3.7.5)
+
+- `soli deploy` stops when a migration fails, before any server is switched
+  (exit 1). Through 3.7.5 it warned and went live.
+- `mode = "local"` (rsync with delete) keeps on the server `.env*`, `*.log`,
+  `sessions`, `storage`, `uploads`, `public/uploads`, SQLite files and the
+  folders named by the storage variables. List any other written folder in
+  `local_excludes = ["/reports"]`. **Through 3.7.5 it deleted uploads and SQLite
+  databases**: there, set `local_excludes = ["storage/", "db/*.sqlite3*"]`.
+- `soli publish` follows `.gitignore`, never sends hidden files, keys or
+  databases, and prints the list. Through 3.7.5 it sent `.env`.
+- `soli install` takes the commit in `soli.lock` even if the tag moved;
+  `--frozen` (CI) refuses anything the lock does not pin.
+- On the edge build a LiveView's `connect` runs for every socket, and the
+  instance goes two minutes after its last one: keep in the database what must
+  last.
+
 ## Code graph (for agents; needs SoliDB)
 
 Verified on soli 2.36.0 (2026-11-13) against a throwaway SoliDB.

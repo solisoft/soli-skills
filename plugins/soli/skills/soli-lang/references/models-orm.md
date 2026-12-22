@@ -62,6 +62,8 @@ post_record._key                 # string key (UUID); `id` is nil on a plain cre
                                  # in the hash are dropped by create, create_many,
                                  # find_or_create_by, upsert, update(hash) and update_all —
                                  # pick a key with Post.create(attrs, {"key": "…"})
+                                 # attr_accessible covers owner.posts.create(hash) too after 3.7.5
+                                 # (through 3.7.5 a relation create wrote every key)
 post_record._errors              # nil on success
 Post.find(key)                   # RAISES "Post with id 'x' not found" → 404 in a request
 Post.find_by("title", "Hello")   # nil on miss
@@ -177,7 +179,7 @@ Terminators and what they actually return:
 | `.pluck("title")` | **a QueryBuilder** — use `.pluck("title").all` → `["Aaa", "Bbb"]` |
 | `.sum("views")` | a QueryBuilder — `.sum("views").first` → 12 |
 | `.aggregate({"total": ["sum", "views"], "n": ["count"]}).first` | `{n => 2, total => 12}` |
-| `.where(...).update_all({...})` | bulk update, skips validations/callbacks |
+| `.where(...).update_all({...})` | bulk update, skips validations/callbacks; encrypts `encrypts` fields after 3.7.5 (before, it stored them in clear) |
 | `.where(...).delete_all` | bulk delete of the matching rows |
 | `Model.paginate({"page": 1, "per": 20})` | `{records => [...], pagination => {page, per, total, total_pages}}` |
 
@@ -294,6 +296,17 @@ two records that break a `uniqueness` validation in one block is refused
 (`_key` null). Same inside the test helper `with_transaction(fn() { ... })`.
 On a SoliDB older than 2.10.2 those reads return committed data: the count
 leaves the block's inserts out and both records commit.
+
+After 3.7.5:
+- Postgres: a refused write (a `create` that breaks a unique index gives
+  `_errors`, no raise) ends the whole transaction, and the commit raises
+  `nothing was stored`. Before, the block returned normally with nothing
+  saved. Check first, or `throw` when `_errors` is set. SQLite and MySQL undo
+  that statement only.
+- SoliDB: `increment`, `decrement` and counter caches are part of the open
+  transaction. Before, they survived a rollback.
+- One bind name with two values across chained `where` / `having` / `join` /
+  `includes` raises: name them apart (`@author`, `@editor`).
 
 ## Read replicas (Postgres / MySQL, since 2.36.1)
 
@@ -419,6 +432,17 @@ article.update({"title": "Hi"})      # default locale → writes the COLUMN
 
 - `encrypts(:ssn)` — string fields, AES-256-GCM with `SOLI_ENCRYPTION_KEY`;
   cannot be filtered on by value.
+- After 3.7.5 a stored value starts with `soli2:` and opens only in its own
+  table and field. Older values are still read; an older Soli cannot read new
+  ones, so upgrade every server that shares the database first. Before renaming
+  the field, model or table, keep the old name:
+  `encrypts(:tax_number, {"bound_as": "users.ssn"})`.
+- A raw write (`db.query`, `@sdbql{}`, `tx.create`) is not encrypted: pass
+  `Crypto.encrypt_field(value, "users.ssn")`, read with
+  `Crypto.decrypt_field(stored, "users.ssn")` (both after 3.7.5).
+- Values already in clear stay so on a plain `save`, which writes only what
+  changed. Name the field: `user.save({"ssn": user.ssn})`. Check the key first:
+  with a wrong one the ciphertext would be encrypted again.
 - Files: `"encrypted": true` on `uploader` / `has_*_attached` (since 2.41.0; verified on a SoliDB `uploader` and on disk `store_attachment`). The
   store holds ciphertext (`SBE\x01…`); `attach_<field>`, `<field>_url`,
   `read_upload` read back the plain file. Needs `SOLI_ENCRYPTION_KEY` (store

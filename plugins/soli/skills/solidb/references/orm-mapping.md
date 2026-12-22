@@ -84,7 +84,7 @@ use [bound SDBQL](#raw-sdbql-from-soli) and retain any application scopes.
 | `article.author` (belongs_to) | `FOR doc IN authors FILTER doc._key == @fk LIMIT 1 RETURN doc` |
 | `author.articles.all` (has_many) | `FOR doc IN articles FILTER doc.author_id == @author_id__eq_1 RETURN doc` |
 | `author.articles.count` | `RETURN LENGTH(FOR doc IN articles FILTER doc.author_id == @author_id__eq_1 RETURN 1)` |
-| `Author.includes("articles")` | `FOR doc IN authors LET _rel_articles = (FOR rel IN articles FILTER rel.author_id == doc._key RETURN rel) RETURN MERGE(doc, {articles: _rel_articles})` |
+| `Author.includes("articles")` | `FOR doc IN authors LET _rel_articles = (FOR rel IN articles FILTER rel.author_id == doc._key RETURN rel) RETURN MERGE(doc, {articles: _rel_articles})`; on a `soft_delete` relation, after Soli 3.7.5 the subquery leaves deleted children out (before, it loaded them) |
 | `Author.includes("articles", "published == @p", {"p": true})` | adds `AND rel.published == @p` (the filter is auto-prefixed with `rel.`) |
 | `Author.includes_count("articles")` | `LET _rel_articles_count = LENGTH(FOR rel IN articles FILTER rel.author_id == doc._key RETURN 1) RETURN MERGE(doc, {articles_count: _rel_articles_count})` |
 | `Author.join("articles")` | `FILTER LENGTH(FOR rel IN articles FILTER rel.author_id == doc._key LIMIT 1 RETURN 1) > 0` |
@@ -110,7 +110,7 @@ answers the value.
 | `record.save` (existing) | `PUT /document/articles/{key}` with all fields (merge) |
 | `record.update({...})` | same as save after assigning |
 | `Article.update(key, {...})` | `PUT /document/articles/{key}` with just the hash |
-| `record.increment("views")` | `GET` the doc, then `PUT {"views": n+1}` |
+| `record.increment("views")` | `GET` the doc, then `PUT {"views": n+1}`; inside a `Model.transaction` block, part of that transaction after Soli 3.7.5 (before: outside it, so it survived a rollback) |
 | `record.delete` / `Article.delete(key)` | `DELETE /document/articles/{key}` |
 | `Article.upsert(key, {...})` | `PUT /document/articles/{key}`; on 404 `POST` with `_key` (also creates the collection if needed) |
 | `Article.find_or_create_by("title", "Foc", {...})` | `find_by` query, then `POST` — two requests, not atomic |
