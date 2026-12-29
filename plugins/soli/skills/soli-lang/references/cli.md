@@ -84,7 +84,7 @@ soli serve . -d                     # daemonize (soli.pid / soli.log)
   (request state — session, cookies, `params`, the open transaction — stays
   each request's own). The call still blocks inside a transaction, `grouped`, a
   render or a `stream` block; the SQL adapters (Postgres/MySQL/SQLite) still
-  block. `SOLI_WORKER_CONCURRENCY` (default 64) caps requests per worker.
+  block. `SOLI_WORKER_CONCURRENCY` (default 32) caps requests per worker.
 
 Default port 5011. Under `--dev` a changed `before_action` applies at the next
 request. A hook is a function written in place (`fn(req) { … }`, `fn(req) … end`,
