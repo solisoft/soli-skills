@@ -688,7 +688,9 @@ files stay pending. `down --to VERSION` requires a file and an applied record
 for the target. Restore files flagged `up (missing file)` by `status`.
 SQLite aliases of the same file share one history. On SQLite and native
 PostgreSQL a transaction covers each migration and its history update,
-including both halves of `redo`. Keep transaction control out of `db.execute`.
+including both halves of `redo`. A stale migration plan stops before running
+the file if another process changed its history entry. Retry the command.
+Keep transaction control out of `db.execute`.
 Run operations that require autocommit separately. Other connections,
 external effects and other adapters have no such guarantee.
 
@@ -708,3 +710,15 @@ editing. `soli db:migrate verify --json` checks them in CI.
 
 Commands: `soli db:migrate up | down | status | redo | reset | verify`,
 `soli db:seed generate <name>`, `soli db:seed`.
+
+### Numeric and vector filters (since 3.4.0)
+
+SQLite document ranges with numeric bounds skip strings and booleans
+and preserve 64-bit integers. For filtered vector search, Soli requests
+four times k candidates up to 400, or k itself when k exceeds 400.
+Filters may leave fewer than k results.
+
+SQL eager loads apply the target's soft-delete scope and evaluate hash
+filters in SQL. Read the loaded collection via `user["posts"]`. The
+`user.posts` accessor starts a fresh query. SQLite JSON sums and averages
+skip nonnumeric samples and preserve integer inputs. Native SQLite checks the final integer sum after cancellation. Large integer filters match equivalent Floats. Boolean groups stay separate from 0 and 1. Group keys cannot overlap aggregate aliases, including implicit `n`. Use `.group_by("n").aggregate({"rows": ["count"]})`.

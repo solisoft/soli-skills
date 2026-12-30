@@ -445,7 +445,8 @@ running. `.slv` files are the `soli-template` language (TextMate scope
 `text.html.soli`); the canonical grammars are `editors/grammars/*.tmLanguage.json`
 (`scripts/sync-grammars.sh` copies them).
 
-What `soli fmt` changed in testing: `if x == nil … return 1 … end` became
+What `soli fmt` changed in testing (2.x; since 3.4.0 it keeps `== nil`,
+which `soli lint` flags): `if x == nil … return 1 … end` became
 `return 1 if x.nil?`, `//` comments became `#`, a blank line was inserted after
 guard clauses, long hash literals were broken one key per line.
 
@@ -490,6 +491,83 @@ since 3.11.6 the pin is read whatever else the file holds.
 - On the edge build a LiveView's `connect` runs for every socket, and the
   instance goes two minutes after its last one: keep in the database what must
   last.
+
+## Project quality (since 3.7.0; flags verified on 3.7.3, defaults on 3.12.0)
+
+Run at the **project root**; scans `app/` (or `src/` when there is no `app/`)
+and exits 1 on a violation.
+
+```bash
+soli quality                  # types (no views) + struct contracts + domain deps + duplicates + complexity
+soli quality --baseline       # write soli-contracts.json (review, then commit it)
+soli quality --ci             # + browser tests and the [performance] HTTP budget
+soli lint --duplicates        # repeated function bodies and runs of statements (default ≥ 6)
+soli lint --duplicates --min-statements 4         # one-off audit: both thresholds to 4
+soli lint --duplicates --min-body-statements 2    # short whole functions; block threshold unchanged
+soli lint --complexity        # per function: 1 + each if/unless/case/while/for/try (limit 15)
+soli lint --architecture      # enforce the [contexts] map
+soli lint --cycles            # domain cycles, even when allow_cycles = true
+soli graph --domains          # JSON edges between domains
+soli bench --baseline         # write soli-bench.json
+soli bench --check            # enforce [performance] limits
+soli openapi --typescript SPEC.json | --check BASE.json CURRENT.json   # controllers-routing.md
+```
+
+Duplicates: compared on the syntax tree with locals and parameters
+normalized (a renamed loop variable still matches), literals and member names
+kept. Output: `lint: app/models/a.sl:9 g: duplicate body of app/models/a.sl:1 f`.
+Whole-body counts include nested statements; block length counts consecutive
+top-level statements. Review a match before extracting: equal code can serve
+different purposes.
+
+Contracts: `soli-contracts.json` records every struct's fields (name, type,
+required) and the types attached to each documented action and status. Later
+runs fail on a removal or **any** change, including an optional field added to
+an existing struct; new structs pass; default values are not compared. After an
+intended change, rerun `--baseline` and commit.
+
+`soli.toml`:
+
+```toml
+[contexts]                       # module → modules it may depend on
+Orders = ["Billing:events"]
+Billing = []
+
+[architecture]
+strict = true                    # every top-level module needs an entry
+allow_cycles = false
+
+[quality]
+min_duplicate_statements = 6
+min_duplicate_body_statements = 4                 # omit to inherit the block threshold
+mirrored_functions = [                            # an intentional copy pair
+  ["app/helpers/text.sl#fold", "app/models/text.sl#Text.fold"]
+]
+max_complexity = 15
+browser_path = "tests/browser"
+browsers = ["chromium"]
+
+[performance]
+url = "http://127.0.0.1:5011/orders"
+samples = 3000                   # 1–10000 sequential GETs after one warm-up (default 100)
+max_p95_ms = 150
+max_p99_ms = 400
+max_rss_mb = 256                 # needs SOLI_BENCH_PID (Linux)
+max_cpu_percent = 80             # 100 = one core; needs SOLI_BENCH_PID
+max_regression_percent = 10      # vs soli-bench.json (same url + samples)
+# max_queries = 15               # needs the test server's x-soli-test-query-count header
+```
+
+- `mirrored_functions`: both definitions must exist and match in parameter
+  count and normalized body, even below the threshold. Changing one copy fails
+  `--duplicates` and `quality`; a third copy is checked as usual.
+- `--ci` browser step: needs a non-empty `tests/browser/` with `*_spec.sl` and
+  the test DB / `.env.test`; per browser it runs `soli test tests/browser
+  --browser=<b> --strict --max-pending 0 --require-assertions --no-coverage
+  --reporter=html`. Pending tests, failures and tests with no assertion fail.
+  Run unit specs separately.
+- `bench` probes HTTP on IPv4 loopback only, refuses redirects, fails on
+  non-2xx; use a dedicated server and a fixed dataset.
 
 ## Code graph (for agents; needs SoliDB)
 

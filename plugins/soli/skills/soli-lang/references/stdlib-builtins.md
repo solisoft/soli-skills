@@ -109,10 +109,9 @@ rows.map(&:n).sum         # &:name reads a key, a field, or calls a method
 Since 3.4.0, `sum_by` includes Decimal fields and skips missing
 or non-numeric fields. Both `sum` and `sum_by` follow the order of addition,
 including promotion and overflow. `avg` and `avg_by` include Decimal values
-and return Float. They sum Int and Decimal contributions exactly before
-converting the subtotal to Float. Fractional Float keys stay distinct in hashes and groups.
+and return Float. They sum finite values exactly and round once after division (3.4.0+). Fractional Float keys stay distinct in hashes and groups.
 An Int compares exactly with a Float or Decimal, including in `sort`, `min`
-and `max`. Decimal ordering uses the exact binary value of a Float, so
+and `max`. Int, Float and Decimal `between?` compare mixed numeric bounds exactly. Decimal ordering uses the exact binary value of a Float, so
 `0.1D < 0.1` is true. `Money.format` and `Money.allocate` handle amounts beyond 64-bit
 minor units. Allocation raises if a weighted amount or share is out of range.
 `Money.add`, `Money.sub` and `Money.mul` raise on decimal overflow.
@@ -284,6 +283,9 @@ rejects the 2-arg form on a value it knows is a DateTime (`soli check`/scripts);
 fine in a function with an untyped parameter or in served code.
 
 ## Regex
+
+Match offsets count UTF-8 bytes with an exclusive end. Since 3.4.0
+`Regex.capture` reserves the names `match`, `start` and `end`.
 
 ```soli
 Regex.matches("^a.c$", "abc")                  # true
@@ -782,6 +784,20 @@ of storing the key for ever);
 `RateLimiter` (several processes: middleware-sessions-security.md), `S3`, `Imap`, `embed`/`llm_generate` — see the app's
 `docs/builtins.md`.
 
-### Cron scheduling
+### Scheduling and boundaries (since 3.4.0)
 
-SQLite, PostgreSQL and MySQL recheck the enabled flag when claiming a cron occurrence. Disabling the schedule before the claim prevents enqueueing.
+`Cron.update` accepts strings for `cron_expression` and `handler`, a hash or
+array for `args` (null clears it), and a boolean for `enabled`. Only these
+four fields are editable. Updating or deleting an unknown name raises.
+An enqueue failure leaves that occurrence due for retry. SQLite, PostgreSQL and MySQL recheck the enabled flag when claiming a cron occurrence. Disabling the schedule before the claim prevents enqueueing.
+A finite schedule runs its final job and then disables itself. Impossible
+delays raise before enqueueing. Use `run_at` on plain `enqueue` only. Jobs and webhooks validate UTC years 0000 through 9999 after offset conversion. SQL argument objects replace previous ones.
+DateTime arithmetic and boundary methods raise outside the timestamp range.
+`Duration.between` supports centuries. `to_unix` floors negative fractions. `DateTime.from_unix` accepts Int or Float seconds and truncates toward zero.
+
+### Spreadsheet imports and exports (since 3.4.0)
+
+CSV readers reject duplicate headers and extra cells. Short rows omit
+trailing keys. CSV and XLSX writers accept string and symbol keys and
+reject ambiguous keys or non-hash rows. Excel exports integers longer
+than 15 digits as text to preserve identifiers. Duplicate Excel headers raise. An empty field in a one-column CSV is quoted to keep its row on import.

@@ -70,6 +70,11 @@ the version notes below, especially the range change in 3.0.
 | Closures made in an `each`/`map` block over its parameter, called later: all the last element under `--dev` and `soli test` through 3.1 (one per element since 3.2) | build them through a function, or keep the block's result instead |
 | A subclass reads a constant of its parent by its bare name (`MAX`): "Undefined variable" | `@MAX` or `Parent::MAX` |
 | `total = 0` inside a function of a file that has a top-level `total` above it: the global changes, and a typed function stays off machine code | rename the local, or `let total = 0` |
+| `x = try … catch e return fallback end` in a method: since 3.7.2 the `return` leaves the **method** (it only left the `try` from 2.35.0 to 3.7.1) | to assign a fallback and go on, end the catch with the value, no `return` |
+| Struct: `def` in the body, `struct S < Base`, `S.from_hash(h)`: refused | methods in a module/class; no inheritance; `S.new(h)` takes a hash |
+| Struct `y: Float = 0` keeps the Int `0` (defaults are not converted) | write `0.0` |
+| Struct field assignment (`order.paid = true`) raises "value objects are immutable" | `order.with(paid: true)` |
+| Adding an optional field to an existing struct fails `soli quality` and `soli openapi --check` | intended: review, rerun `soli quality --baseline`, commit `soli-contracts.json` / the new OpenAPI snapshot |
 
 ## Framework traps
 

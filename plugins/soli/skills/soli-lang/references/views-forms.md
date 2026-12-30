@@ -6,6 +6,8 @@ Layout: `app/views/layouts/application.html.slv`, which outputs the page with
 
 ## Tags
 
+A quoted `%>` stays inside its string, including a string nested in interpolation.
+
 | Tag | Behaviour |
 |---|---|
 | `<%= expr %>` | evaluate and HTML-escape |
@@ -16,8 +18,10 @@ Layout: `app/views/layouts/application.html.slv`, which outputs the page with
 
 **Never wrap in `h()` inside `<%= %>`** — it escapes twice (`<%= h("<i>") %>` →
 `&amp;lt;i&amp;gt;`). `soli lint` flags it (`idiom/redundant-template-escape`).
-`<%= attr(x) %>` escapes once since 3.5.1, twice before; plain `<%= x %>` is
-right on every version.
+`<%= attr(x) %>` escapes once since 3.5.1, twice before; keep the whole
+value inside the call. Plain `<%= x %>` is right on every version, in a quoted
+attribute too. A stored result of `attr(x)`, or a concatenation, is escaped
+again; `html_escape(x)` is `h(x)`.
 Untrusted HTML through `<%-` must go through `sanitize_html(...)` first
 (documented, not verified here).
 

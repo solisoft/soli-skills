@@ -144,7 +144,9 @@ reported; `@x` and bare names a partial is passed are not. An undefined
 16.sqrt         # 4   (floats with no fraction print without ".0")
 2.pow(10)       # 1024
 3.5.round       # 4
-3.14159.round(2) # 3.14
+3.14159.round(2) # 3.14, extra precision preserves tiny Floats
+"abcdef".truncate(2) # ".." (suffix included)
+"aaa".gsub("a", "b", 2) # "bba" (same limit on replace_all)
 5.round         # 5 — Int answers round/floor/ceil/truncate too
 1250.round(-2)  # 1300
 10.5.floor      # 10
@@ -598,35 +600,90 @@ c = Color::Red
 
 ### Structs: typed value objects (since 3.7.0; checked on 3.12.0)
 
-For request bodies, API answers and messages between slices. Frozen, compared
-by value, not stored.
+A `struct` is a frozen value object with typed fields, meant for service
+contracts (request bodies, API responses, messages between slices). It is not a
+model: nothing is stored.
 
 ```soli
-struct CreateOrder
-  customer_id: String
-  month: Int(1..12)                                   # limits: 3.11.0+
-  quantity: Int(min: 1) = 1                           # a default makes it optional
-  currency: String(one_of: ["EUR", "USD"]) = "EUR"
-  reference: String(format: r"^[A-Z]{3}-\d+$")?       # `?` last: may be nil or missing
-  tags: Array<String(min_length: 2)>(max_length: 5) = []
+struct OrderLine
+  quantity: Int
+  tags: String[] = []                  # default → optional in from_json
 end
 
-order = CreateOrder.from_json(req["body"])            # or .new(a hash), .new(month: 3, …)
-order.with(month: 4)                                  # a changed copy; `order.month = 4` raises
-CreateOrder.schema()                                  # OpenAPI, limits included
+struct CreateOrder
+  customer_id: String
+  amount: Float                        # Float also accepts an Int
+  paid: Bool = false
+  notes: String?                       # `?` = may be null or omitted
+  primary: OrderLine                   # nested struct (a hash is converted)
+  lines: Array<OrderLine>              # or OrderLine[]
+  extras: Hash<String, OrderLine>?     # string-keyed map
+  meta: Hash                           # bare Array / Hash = any JSON value
+end
+
+order = CreateOrder.from_json(request_body)   # validates, fills defaults
+line = OrderLine.new(2)                        # positional, in field order
+line = OrderLine.new(quantity: 2)              # named
+line = OrderLine.new({"quantity": 2})          # a hash
+bigger = line.with(quantity: 3)                # changed copy, re-validated
+line == OrderLine.new(2)                       # true: compared by value
+line.to_h()                                    # {quantity => 2, tags => []}
+JSON.stringify(line)                           # {"quantity":2,"tags":[]}
+line.class == OrderLine                        # true
+OrderLine.schema()                             # OpenAPI 3.1 object schema
 ```
 
-- Limits: numbers take a range, `min`, `max`, `one_of`; strings `min_length`,
-  `max_length`, `one_of`, `format`; lists `min_length`, `max_length`. Literals
-  only, and only in a `struct`. A rule over two fields goes in a `ValueObject`
-  `invariant`.
-- A refused payload raises an `InvariantViolation` (`CreateOrder.month must be
-  between 1 and 12`), a 422 when uncaught; a text that is not JSON raises
-  `MalformedJson`, a 400 (3.11.0+; before, `from_json` threw plain strings for an
-  unknown field or bad JSON: a 500, and `catch DomainError` missed them). Read
-  `e.message`, not `e`.
-- No `def` in the body, no superclass. A default is not converted: `y: Float = 0`
-  stays an Int.
+- Field types: `String`, `Bool`, `Int`, `Float`, another struct (also
+  recursive through `?`: `child: TreeNode?`), `Array<T>` / `T[]`,
+  `Hash<String, T>`, bare `Array` / `Hash`, and composites
+  (`Hash<String, Array<OrderLine>>`, `Array<String?>`).
+- **Limits** (3.11.0+), in a `struct` only, with literal values:
+
+  ```soli
+  struct Booking
+    month: Int(1..12)
+    seats: Int(min: 1) = 1
+    share: Float(0...1)?                                # `?` comes last
+    currency: String(one_of: ["EUR", "USD"]) = "EUR"
+    reference: String(format: r"^[A-Z]{3}-\d+$")?
+    tags: Array<String(min_length: 2)>(max_length: 5) = []
+  end
+  ```
+
+  Numbers take a range, `min`, `max`, `one_of`; strings `min_length`,
+  `max_length`, `one_of`, `format`; lists `min_length`, `max_length`. The error
+  names the field (`Booking.month must be between 1 and 12`), and `schema()`
+  carries the limits. A
+  rule over two fields goes in a `ValueObject` `invariant`.
+- `new`, `from_json` and `with` reject a missing, mistyped, unknown (`no field`)
+  or `null` non-`?` field with an `InvariantViolation` (a `DomainError`, so a
+  422 when uncaught in a request) naming the path:
+  `"Shipment.lines[1].quantity must be Int"`; `e.details` holds
+  `{class, invariant, field}`. `from_json` also refuses anything but a JSON
+  object (`"[]"`); a text that is not JSON raises `MalformedJson`, a 400
+  (3.11.0+; before, it threw plain strings for an unknown field or bad JSON: a
+  500, and `catch DomainError` missed them). Read `e.message`, not `e`.
+- Assigning a field raises a type error: `cannot set P.y: value objects are
+  immutable — build a changed copy with with(y: …)`. Nested structs are frozen
+  too (`shipment.primary.quantity = 0` raises).
+- Collections are copied on input, on read and by `to_h()`: mutating the hash
+  you passed in, or the array a field returned, does not change the struct.
+- Validation stops at 32 levels of nesting (`nesting exceeds`) so a cyclic hash
+  cannot overflow the stack.
+- `schema()` gives `required` (fields without default or `?`),
+  `additionalProperties: false`, `["string", "null"]` for `String?`, and
+  `$ref: "#/components/schemas/OrderLine"` for nested structs; register each
+  referenced struct under `components.schemas`.
+
+What a struct does **not** do: no methods in the body (`def` is a parse
+error — put behaviour in a module function or a class), no inheritance
+(`struct S < Base` is a parse error), no two-field rule, no `from_hash` (pass
+the hash to `new`), and a default does not convert: `y: Float = 0` stays the Int `0`
+(`V.new.y.class` is `int`; write `0.0`).
+
+In a web app put structs in `app/models/` so `@body` / `@response` can name
+them (controllers-routing.md, "OpenAPI contracts from structs"), and freeze them
+with `soli quality --baseline` (cli.md, "Project quality").
 
 ## Pattern matching
 
@@ -670,11 +727,13 @@ There is no `raise` function (`Undefined variable 'raise'`).
 
 A `try` is worth the value of the branch that ran (try body or the catch
 clause that took the error; `finally` adds none), since 2.35.0: a method may end in `try … catch … end`, and `port = try … catch e
-8080 end` parses. A `return` inside an assigned `try` leaves the **method**
-since 3.7.2 (before, only the `try`), and a `next` or `break` the loop since
-3.11.5: to assign a fallback and go on, end the `catch` with the value, without
-`return`. Up to 2.34.0 a tail `try` returned
-nil and `x = try` was a parse error; use postfix `rescue` there.
+8080 end` parses. Since 3.7.2 an explicit `return` inside an assigned `try` or
+`catch` leaves the **enclosing function** (after `finally`/`defer` cleanup):
+`x = try … catch e return "early" end` returns `"early"` from the method.
+From 2.35.0 to 3.7.1 it left only the `try` and assigned the value. A `next` or
+`break` there acts on the loop since 3.11.5. To assign a fallback and continue,
+make it the catch's last expression, without `return`. Up to 2.34.0 a tail `try` returned nil and
+`x = try` was a parse error; use postfix `rescue` there.
 
 `x = if c … elsif … else … end` (and `unless`) is a value the same way
 (nil when no branch ran), since 2.36.0; before, only `match`
@@ -837,3 +896,8 @@ multiple hard links or when replacement would change its owner or group.
 ## Comments
 
 `#` only. `//` still parses but `soli fmt` rewrites it and the docs standard is `#`.
+
+### Nil comparison (since 3.4.0)
+
+`soli fmt` preserves `h == nil` and `h != nil`. A hash can contain a
+`nil?` key, so calling `h.nil?` can give a different result.
