@@ -273,3 +273,79 @@ app/features/billing/pay_invoice/
 - Site docs: `/docs/core-concepts/vertical-slices`,
   `/docs/core-concepts/ports-and-adapters` (app copies: `docs/vertical-slices.md`,
   `docs/ports-and-adapters.md`, after `soli update docs`).
+
+## OpenAPI contracts from structs (since 3.7.2)
+
+`soli serve . --dev` serves `/openapi` (built-in reference UI, no CDN on main
+after 3.7.2) and `/openapi.json`. An action is documented when the comment block
+right above it has at least one `@tag` line (`@param`, `@query`, `@header`,
+`@body`, `@response`); plain comments stay out of the spec.
+
+Name a top-level struct from `app/models/` (language.md, "Structs") in `@body`
+or `@response`; `Array<Customer>` or `Customer[]` for lists. The document then
+carries only the referenced schemas (and their dependencies) under
+`components.schemas`; a nullable struct becomes `anyOf`.
+
+```soli
+# app/models/customer.sl
+struct Address
+  # @description City of residence
+  # @example "Lyon"
+  city: String
+end
+
+struct Customer
+  name: String
+  address: Address?
+  contacts: Array<Address> = []
+end
+
+# app/controllers/customers_controller.sl
+class CustomersController < Controller
+  # POST /customers
+  # @body Customer
+  # @response 201 Customer
+  # @response 422 Validation failed
+  def create
+    customer = Customer.new(req["json"] ?? {})   # the tag documents; this validates
+    render_json(customer.to_h(), 201)
+  end
+end
+```
+
+- `@description` / `@example` sit directly above a field; examples must be
+  JSON. Protected model bundles keep field types but lose these comments.
+- `@body` does not validate anything: build the struct in the action
+  (`Customer.new(req["json"] ?? {})`, or `Customer.from_json(text)` on a raw
+  JSON string). `InvariantViolation` is a `DomainError` subclass, so left
+  uncaught in a request it becomes a 422; catch it to shape the error body.
+- `soli lint .` (at the project root) reports an unknown contract name. Write
+  multiword prose for a response description so it is not read as a type
+  (`Validation failed`); standard status texts (`Created`) are fine.
+- `soli quality --baseline` also records each action's documented contracts in
+  `soli-contracts.json` (cli.md, "Project quality").
+
+Snapshot, client and CI (dev server running):
+
+```bash
+curl -fsS localhost:5099/openapi.json > current.json
+soli openapi --typescript current.json > client.ts   # exports Schemas + SoliClient
+soli openapi --check baseline.json current.json      # non-zero on a breaking change
+```
+
+`SoliClient` methods are named after operation IDs
+(`new SoliClient(baseUrl).get_customers_index()`), take
+`{path, query, header, body}`, and throw the `Response` on non-2xx. `--check`
+fails on removed operations or responses, changed operation IDs, parameters,
+request/response shapes and **any** change to an existing component schema,
+even an added optional field; new operations and doc-text edits pass.
+
+In a request spec (testing.md):
+
+```soli
+spec = JSON.parse(File.read("current.json"))
+assert_openapi_response(spec, "GET", "/customers", get("/customers"))   # path = OpenAPI template, e.g. /customers/{id}
+```
+
+It checks the status and the JSON body against the generated schema subset and
+fails when that response has no JSON schema.

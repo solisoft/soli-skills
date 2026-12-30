@@ -47,6 +47,7 @@ error.
 | `REGEX_EXTRACT("INV-2024-0042", "INV-(\\d+)-(\\d+)", 2)`, `REGEX_EXTRACT("ana@example.org", "@(?P<domain>.+)$", "domain")`, `REGEX_EXTRACT("abc", "\\d+")` | `"0042"`, `"example.org"`, `null` (after 3.1.2, card #1134: group 0 by default = whole match; a group the pattern lacks → `500 "REGEX_EXTRACT: the pattern has no group 2 (it has 1)"`) |
 | `SLUGIFY("Hello World!")`, `UNACCENT("Hélène")` | `"hello-world"`, `"Helene"` |
 | `LEVENSHTEIN("kitten", "sitting")` | `3` |
+| `SIMILARITY("猫", "狗")`, `NGRAM_MATCH("猫", "狗")`, `SIMILARITY("éé", "ÉÉ")` | `0`, `false`, `1`. Short normalized strings contribute one whole gram each (verified on post-3.8.0 dev). |
 | `JSON_PARSE("{\"a\":1}")`, `JSON_STRINGIFY({a:1})` | `{a:1}`, `"{\"a\":1}"` |
 | `MD5("a")`, `SHA256("a")` | hex digests |
 | `BASE64_ENCODE("hi")`, `BASE64_DECODE("aGk=")` | `"aGk="`, `"hi"` |
@@ -367,6 +368,39 @@ build and returned the value shown. `Unknown function: …` on 3.4.0.
 | `LLM("hi")`, `CLASSIFY("text", ["a", "b"])` | `null` each **when no LLM provider is configured** (the provider of `EXTRACT`: `NL_DEFAULT_PROVIDER` and the API keys in `_env`); options `LLM(prompt, {provider, system})`, `CLASSIFY(text, labels, {provider, instructions})`, labels an array or `{label: description}`; the answer is matched to one label, else null. Never served from the query cache: one provider call per row |
 | `CLASSIFY("x", ["a"])`, `CLASSIFY(null, ["a"])` | error `CLASSIFY: the labels are an array of at least 2 texts, or an object of label: description` (arguments are checked before a null text returns null) |
 | `LLM("hi", {provider: "nope"})` | error `LLM: unknown provider 'nope' (known: openai, anthropic, ollama, gemini)` |
+
+### Added in 3.11.0 (observed 2026-12-24 on a build of `main`)
+
+| Query | Result |
+|------|--------|
+| `BASE64URL_DECODE("aGVsbG8_d29ybGQvMSsy")` | `"hello?world/1+2"` |
+| `BASE64URL_ENCODE("hello?world/1+2")` | `"aGVsbG8_d29ybGQvMSsy"` |
+| `CONSTANT_TIME_EQ("abc", "abc")` | `true` |
+| `ESCAPE_HTML("<script>alert(\"x\")</script>")` | `"&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt;"` |
+| `[INITIALS("Marie-Claire Dupont"), INITIALS("Marie-Claire Dupont", 3)]` | `["MC", "MCD"]` |
+| `[IS_DOMAIN("app.example.com"), IS_DOMAIN("-bad.com")]` | `[true, false]` |
+| `[IS_HEX_COLOR("#fff"), IS_HEX_COLOR("#1A2b3C80"), IS_HEX_COLOR("fff")]` | `[true, true, false]` |
+| `[IS_JSON("{\"a\":1}"), IS_JSON("{bad")]` | `[true, false]` |
+| `[IS_SAFE_URL("https://example.com"), IS_SAFE_URL("javascript:alert(1)")]` | `[true, false]` |
+| `[IS_SLUG("my-post-2026"), IS_SLUG("My--Post")]` | `[true, false]` |
+| `JWT_DECODE("eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiI0MiJ9.sig").payload.sub` | `"42"` |
+| `MASK_EMAIL("jean.dupont@gmail.com")` | `"j***@g***.com"` |
+| `MASK_PHONE("+33 6 12 34 56 78")` | `"+** * ** ** 56 78"` |
+| `NORMALIZE_EMAIL("J.Doe+news@GoogleMail.COM")` | `"jdoe@gmail.com"` |
+| `NORMALIZE_URL("https://EXAMPLE.com/blog/?utm_source=x&b=2&a=1#top")` | `"https://example.com/blog?a=1&b=2"` |
+| `NORMALIZE_URL("https://example.com/?tag=z&debug&tag=a")` | `"https://example.com/?debug&tag=z&tag=a"` |
+| `[PLURALIZE(1, "item"), PLURALIZE(3, "item"), PLURALIZE(2, "child", "children")]` | `["item", "items", "children"]` |
+| `[READING_TIME(""), READING_TIME("one two three")]` | `[0, 1]` |
+| `REGISTERABLE_DOMAIN("https://sub.shop.co.uk:8080/cart")` | `"shop.co.uk"` |
+| `[REGISTERABLE_DOMAIN("co.uk"), REGISTERABLE_DOMAIN("www.shop.co.uk.")]` | `[null, "shop.co.uk"]` |
+| `STRIP_MARKDOWN("# Title\n\nHello **world** with [link](https://example.com).")` | `"Title\n\nHello world with link."` |
+| `STRIP_MARKDOWN("Set **my_var_name** to `a_b * 2`, or _leave it_.")` | `"Set my_var_name to a_b * 2, or leave it."` |
+| `[TRY_PARSE_JSON("[1,2]"), TRY_PARSE_JSON("{bad")]` | `[[1, 2], null]` |
+| `UNESCAPE_HTML("Tom &amp; Jerry &#x21;")` | `"Tom & Jerry !"` |
+| `URL_JOIN("https://example.com/api/v1/", "users?page=2")` | `"https://example.com/api/v1/users?page=2"` |
+
+`JWT_DECODE` does not check the signature: never authorize from it. `BASE64URL_DECODE`
+raises on invalid input; `TRY_PARSE_JSON` answers null.
 
 ### Window functions
 

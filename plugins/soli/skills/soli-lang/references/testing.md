@@ -157,6 +157,10 @@ Also verified: `assert_not(false)`, `assert_gt(3, 2)`, `assert_lt(1, 2)`,
 trailing message argument (`assert_eq(count, 3, "the cart size")`).
 Documented: `assert_query_count(response, n)`, `assert_max_queries(response, n)`.
 
+`assert_openapi_response(spec, "GET", "/customers/{id}", response)` (3.7.2+):
+the status and JSON body of an E2E response against a saved OpenAPI document
+(`spec = JSON.parse(File.read("current.json"))`); see controllers-routing.md.
+
 ## E2E controller specs
 
 ```soli

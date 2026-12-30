@@ -19,6 +19,7 @@ soli check <files>          # static type check (same checker `soli script.sl` r
 soli test tests/<spec>.sl   # narrow first; coverage is ON by default (threshold 80%)
 soli test --no-coverage     # fast loop
 soli serve . --dev          # then curl the route: confirm status + markup
+soli quality                # project root (3.7.0+): types, struct contracts, domains, duplicates, complexity
 ```
 
 `fmt` before `lint`: fmt fixes layout so lint's remaining output needs judgement.
@@ -95,6 +96,11 @@ Employee.new("Bob", 40, 1000.5)
 Errors: `throw` (there is **no `raise`**), `try / catch e / finally / end`,
 typed `catch NotFound e`, `DomainError` subclasses become a 422 when uncaught
 in a request.
+
+Typed value objects (3.7.0+): `struct CreateOrder … customer_id: String …
+notes: String? … end`, built with `CreateOrder.from_json(json)`, `.new(…)` or
+`.with(field: v)`; frozen, compared by value, `schema()` for OpenAPI. No `def`
+inside, no inheritance (references/language.md, "Structs").
 
 On unreleased Soli, register cleanup with `defer file.close` or
 `defer do … end` inside a function, method, constructor or lambda. The whole
@@ -274,14 +280,14 @@ of a JS/Python name (`pad_start` → `did you mean 'lpad'?`) — read the hint.
 
 | File | When |
 |---|---|
-| `references/language.md` | syntax, types, collections, blocks/lambdas, classes, modules/imports, pattern matching, errors, strings, truthiness |
+| `references/language.md` | syntax, types, collections, blocks/lambdas, classes, structs (typed frozen value objects, `from_json`, `with`, `schema()`), modules/imports, pattern matching, errors, strings, truthiness |
 | `references/stdlib-builtins.md` | String/Array/Hash/number methods, JSON, XML (parse, find/xpath, build, stream), DateTime/Duration, Regex, Crypto (TOTP, `qr_svg`), passwords, JWT, SAML, passkeys (`WebAuthn`), Base64, files, env, HTTP, app metrics (`Metrics`), V validation, realtime (WebSockets, `broadcast`, `SOLI_REALTIME_BUS`) |
-| `references/controllers-routing.md` | routes, resources/helpers, actions, request access, response shapes, before_action, halt, JSON APIs, uploads |
+| `references/controllers-routing.md` | routes, resources/helpers, actions, request access, response shapes, before_action, halt, JSON APIs, uploads, OpenAPI from structs (`@body`/`@response`, `soli openapi --typescript/--check`, `assert_openapi_response`) |
 | `references/models-orm.md` | Model API, validations, callbacks, associations, I18n (validation messages, names, translated fields), query builder, aggregates, row-level multi-tenancy (`tenant_owned`, `across_tenants`), grouped, transactions, migrations' `db` API, SQLite setup |
 | `references/views-forms.md` | ERB `.html.slv`, escaping, loops, partials, layouts, form_with, button_to, csrf, components |
 | `references/testing.md` | spec DSL, hooks, assertions, E2E client, assigns/view_path, coverage, .env.test, worker databases, shared fixtures, jobs and mail |
 | `references/middleware-sessions-security.md` | middleware directives, sessions, cookies, flash, CSRF, permit, SSRF |
-| `references/cli.md` | `soli new/serve/test/fmt/lint/check/routes/db:*`, generators (`auth --passkeys/--two-factor`, `saml`, `audit`, `oauth`, scaffold), profiler, `soli dap`/`lsp`, code graph |
+| `references/cli.md` | `soli new/serve/test/fmt/lint/check/routes/db:*`, generators (`auth --passkeys/--two-factor`, `saml`, `audit`, `oauth`, scaffold), project quality (`soli quality`, `lint --duplicates/--complexity/--cycles/--architecture`, `bench --check`, `soli.toml` `[quality]`/`[contexts]`/`[performance]`), profiler, `soli dap`/`lsp`, code graph |
 | `references/traps.md` | the footgun cheatsheet — skim before writing code |
 
 Every Soli app also ships its own docs: `docs/*.md` in the app (refresh with

@@ -6,6 +6,8 @@ Layout: `app/views/layouts/application.html.slv`, which outputs the page with
 
 ## Tags
 
+A quoted `%>` stays inside its string, including a string nested in interpolation.
+
 | Tag | Behaviour |
 |---|---|
 | `<%= expr %>` | evaluate and HTML-escape |

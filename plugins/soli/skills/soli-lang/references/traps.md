@@ -68,6 +68,11 @@ the version notes below, especially the range change in 3.0.
 | `super.m()` inside a block of a method (`xs.map { … super.m(x) … }`) raises "super used outside of a subclass method" on the VM (scripts, `soli serve`); `--tree` works | call super before the block (`doubled = super.m(x)`) and use the local in the block |
 | An enum rebuilt from storage (`enum_field` read, `Status.parse`) is a new instance: `==`/`!=` compare it by value, but `[Status.Paid].includes?(stored)` is false (`includes?`, `index_of`, `uniq`, array/hash `==` compare enum elements by identity) | `xs.any? { \|s\| s == stored }` |
 | Closures made in an `each`/`map` block over its parameter, called later: one per element on the VM (scripts, production), all the last element under `--tree`/`--dev`/`soli test` | build them through a function, or keep the block's result instead |
+| `x = try … catch e return fallback end` in a method: since 3.7.2 the `return` leaves the **method** (it only left the `try` from 2.35.0 to 3.7.1) | to assign a fallback and go on, end the catch with the value, no `return` |
+| Struct: `def` in the body, `struct S < Base`, `S.from_hash(h)` (3.7.3) | methods in a module/class; no inheritance; `S.new(h)` takes a hash |
+| Struct `y: Float = 0` keeps the Int `0` (defaults are not converted) | write `0.0` |
+| Struct field assignment (`order.paid = true`) raises "value objects are immutable" | `order.with(paid: true)` |
+| Adding an optional field to an existing struct fails `soli quality` and `soli openapi --check` | intended: review, rerun `soli quality --baseline`, commit `soli-contracts.json` / the new OpenAPI snapshot |
 
 ## Framework traps
 
