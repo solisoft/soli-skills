@@ -1,4 +1,4 @@
-# The `soli` CLI (verified on soli 2.28.2; rechecked on 2.36.3)
+# The `soli` CLI (verified on soli 2.28.2; rechecked on 2.36.3, new commands on 3.12.0)
 
 `soli --help` is the authoritative list. Most commands take an optional
 trailing `[folder]` (default `.`).
@@ -11,7 +11,6 @@ soli -e 'print(1 + 1)'      # evaluate a snippet — bare interpreter: no .env, 
 soli runner -e 'print(User.count)'  # after 2.38.1: same, with the app loaded (.env, DB config,
 soli runner tmp/fix.sl      #  app/models, app/services; runs from the app's folder; not
                             #  controllers/helpers/routes). `soli runner x.sl <folder>` from elsewhere.
-soli --tree script.sl       # tree-walking interpreter (HTTP.* in scripts runs on the VM too since 2.36.0)
 soli --no-type-check x.sl   # skip the static checker
 soli check app/             # type-check only (exit 1 on errors); a subdir sees the whole app's autoloads
 soli check --level strict app/   # off | loose | standard (default) | strict; `# soli: <level>` atop a file wins, `[check] level` in soli.toml is the app default
@@ -33,7 +32,8 @@ soli x.sl --profile         # sampling profiler (#697, since 2.34.0): top-15 sel
 
 `debug()` (dev error page with a locals snapshot) stops the request under
 `--dev`, and outside `--dev` it fails the request with a 500 page; never leave
-it in committed code. Both the VM and the tree-walker execute it natively.
+it in committed code. There is one engine, the VM: `--tree` and
+`SOLI_ENGINE=tree` only print a warning since 3.2.0.
 
 An error prints `Error: <message> at L:C` (unchanged, still greppable), then
 a code frame (since 2.34.0): ` --> file:L:C`, the source line, a
@@ -85,6 +85,15 @@ soli serve . -d                     # daemonize (soli.pid / soli.log)
   each request's own). The call still blocks inside a transaction, `grouped`, a
   render or a `stream` block; the SQL adapters (Postgres/MySQL/SQLite) still
   block. `SOLI_WORKER_CONCURRENCY` (default 32) caps requests per worker.
+- Speed settings, Linux, production: measure your own routes before keeping one.
+  `SOLI_WORKER_IO=1` (3.11.1+) lets each worker read its own connections: short
+  requests cost less. `SOLI_NET_RUNTIMES=N` (3.10.0+), at half the workers, can
+  shorten the slowest requests when workers fill the processors. Leave both unset
+  otherwise. `SOLI_HTTP_QUEUE_TIMEOUT_MS=250` (3.8.0+) answers 503 instead of
+  queueing longer.
+- `soli perf --live 5011` (3.8.0+) reads a running server's metrics: slow routes,
+  queue pressure, failing dependencies.
+- `@zeus` blocks: `soli zeus build` before a production start (language.md).
 
 Default port 5011. Under `--dev` a changed `before_action` applies at the next
 request. A hook is a function written in place (`fn(req) { … }`, `fn(req) … end`,
@@ -127,7 +136,7 @@ override `static def audit_redacted` / `audit_ignored`. Read with
 adds `seq`/`prev_hash`/`entry_hash` and `Audit.verify` (nil = intact). Not
 logged: `update_all`, `delete_all`, `increment`, raw queries.
 
-`soli generate privacy` (unreleased — not in 2.36.3; needs `generate auth`): the register
+`soli generate privacy` (since 2.37.0; needs `generate auth`): the register
 `PRIVACY_MODELS = {"Order": {"owner": "user_id", "erase": "delete" |
 "anonymize" | "keep", "fields": [...], "omit": [...]}}` in
 `app/services/privacy.sl`, `Privacy.export_data(user)` (a hash),
@@ -135,7 +144,7 @@ logged: `update_all`, `delete_all`, `increment`, raw queries.
 `/privacy` for the user. An unlisted model is neither exported nor erased.
 `export` is a reserved word: a method cannot be named `export`.
 
-`soli generate scim` (unreleased — not in 2.36.3; needs `generate auth`): a SCIM 2.0
+`soli generate scim` (since 2.37.0; needs `generate auth`): a SCIM 2.0
 server under `/scim/v2` (`Users`: list, `filter=userName eq "…"`, create,
 read, PUT, PATCH in Okta's and Entra's shapes, DELETE; `Groups` the same with
 `displayName eq` and member add/remove/replace — `ScimGroup.names_for(user)`,
@@ -239,8 +248,8 @@ SCIM: past 20 requests without a valid token per address per 5 min → `429`
 (the right token is always served); a non-string value changes nothing; the
 login address follows `userName` or the work/primary email only.
 
-`soli generate auth --magic-link | --api-tokens | --impersonation` (unreleased —
-not in 2.36.3; each adds its own files, edits none). Magic link: `/login/link`,
+`soli generate auth --magic-link | --api-tokens | --impersonation` (since
+2.37.0; each adds its own files, edits none). Magic link: `/login/link`,
 `MagicLink.issue(user)` → `{token, nonce}`, `MagicLink.redeem(token, nonce)`;
 the link only works in the browser holding the `__Host-magic_link` cookie. API
 tokens: `/api_tokens`, `ApiToken.issue(user, name, scopes, days)` →
@@ -252,7 +261,7 @@ helpers `impersonating?()` / `impersonator()`, partial `impersonations/banner`.
 
 `soli generate oauth <apple|github|google|gitlab|discord|linkedin|microsoft>`
 (needs `generate auth`; 2.36.3 has github/google/gitlab/discord/linkedin/microsoft;
-Apple, account linking and Microsoft multi-tenant are unreleased): `OauthSso` in
+Apple, account linking and Microsoft multi-tenant came with 2.37.0): `OauthSso` in
 `app/services/oauth_sso.sl` (after 2.39.3; it was `OauthClient`, which clashed
 with the `oidc_provider` model) — state, PKCE, `find_or_create_user`, `sign_in`,
 one `<Name>Oauth` service per provider (`authorize_url(state, challenge)`,
@@ -317,6 +326,11 @@ NameID; an `emailAddress` NameID inherits the IdP's address reuse.
 `__Host-saml_request` behind `https://` (https required except on localhost).
 New apps: unique `(user_id, issuer)` on identities. One IdP per app; per
 tenant, scope users per tenant and keep linking off.
+
+Since 3.11.0 the SAML scaffold reads encrypted assertions once
+`SAML_SP_PRIVATE_KEY` and `SAML_SP_CERTIFICATE` are set, and signs out on both
+sides with `SAML_SINGLE_LOGOUT=on` (off unless set; `/saml/slo`). An app generated
+before needs three edits, listed in its `docs/saml.md` after `soli update docs`.
 
 `soli generate auth --two-factor` (since 2.36.3; combines with `--passkeys`)
 adds an authenticator-app second factor and **edits no existing file**:
@@ -401,8 +415,7 @@ soli dap                    # debug adapter (DAP) on stdio: launch {program, cwd
                             # VS Code extension declares the "soli" debug type. mode "script" (default)
                             # or "test" (program = spec file/dir, soli test with 1 worker, optional
                             # filter; stops in spec + in-process code, not in the test server).
-                            # engine "tree" (default) | "vm" (same stops; evaluate read-only;
-                            # top-level vars are <main> locals). Output → DAP output events.
+                            # Runs on the VM; top-level vars are in the <main> frame.
 soli serve . --dev --inspect[=127.0.0.1:9229]   # DAP over TCP (loopback, --dev only): attach
                             # {"token": dev token = SOLI_DEV_REPL_SECRET or printed}; breakpoints stop
                             # live requests (one at a time); disconnect resumes and clears them.
@@ -442,18 +455,26 @@ Lint rules seen firing: `idiom/nil-comparison`, `idiom/prefer-blank`,
 (in .slv). Others documented: `style/redundant-model-import`,
 `smell/duplicate-global`, `smell/deep-nesting`, `smell/unreachable-code`,
 `smell/empty-catch`, `idiom/manual-find-guard`, `smell/slice-coupling` and
-`smell/impure-domain` (unreleased, after 3.2.1; see controllers-routing.md),
+`smell/impure-domain` (since 3.2.2; see controllers-routing.md),
 `security/unfiltered-mass-assignment`, `smell/closure-cycle`, `docs/openapi`,
 `smell/shadowed-builtin` (a local named after a builtin — `options`, `stream`,
 `page_url` — in a scope that also calls it; rename it, or `let x = …` to
 shadow on purpose). `smell/duplicate-methods` does not count `def x` and
 `static def x` as duplicates.
 
-`soli fmt` after 3.7.5 compares the program before and after, and leaves a file
+`soli fmt` since 3.8.0 compares the program before and after, and leaves a file
 as it was when they differ. Through 3.7.5 it could rewrite
-`x = begin … rescue … end` into a lambda: check the diff.
+`x = begin … rescue … end` into a lambda: check the diff. Since 3.9.2 it breaks a
+statement over 120 characters into several lines, so the first run after an
+upgrade can touch old files.
 
-## Deploy, publish, install (after 3.7.5)
+`soli lint` and `soli check` read an application once since 3.11.4: about a second
+on 1,900 files. Run them on the whole project.
+
+A `soli.toml` with a key soli does not know hid its `soli_version` through 3.11.5;
+since 3.11.6 the pin is read whatever else the file holds.
+
+## Deploy, publish, install (since 3.8.0)
 
 - `soli deploy` stops when a migration fails, before any server is switched
   (exit 1). Through 3.7.5 it warned and went live.

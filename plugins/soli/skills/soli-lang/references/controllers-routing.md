@@ -1,4 +1,4 @@
-# Controllers and routing (verified on soli 2.28.2 with a throwaway app; spot-checked on 2.36.3)
+# Controllers and routing (verified on soli 2.28.2 with a throwaway app; spot-checked on 2.36.3, changes up to 3.12.0 on 3.12.0)
 
 ## Routes — `config/routes.sl`
 
@@ -63,7 +63,7 @@ class PostsController < Controller
 
   # GET /posts/new
   def new
-    @post = Post.new()           # () required
+    @post = Post.new
   end
 
   # POST /posts
@@ -81,7 +81,7 @@ class PostsController < Controller
   # PATCH /posts/:id
   def update
     @post.update(@_permit_params(params))
-    return render("posts/edit", {}, {"status": 422}) if @post._errors.length > 0
+    return render("posts/edit", {}, {"status": 422}) if @post._errors
 
     redirect(post_path(@post))
   end
@@ -105,9 +105,10 @@ end
 - Every public action gets a `# VERB /path` comment. Helpers start with `_`
   and sit under `private`.
 - Models are auto-loaded: no `import` (lint: `style/redundant-model-import`).
-- **`_errors` after `update`/`save` is `[]` on success, `nil` after a
-  successful `create`.** `if @post._errors` is right after `create`; after
-  `update` test `.length > 0`.
+- **`_errors` is nil after a successful `create`, `save` or `update`**: test
+  `if @post._errors`. Never `@post._errors.length > 0`: a 500 on success since
+  3.0. (On 2.x `save`/`update` left `[]`; `@post.errors.empty?` reads the same on
+  every version.)
 
 ## Reading the request
 
@@ -115,7 +116,9 @@ end
 |---|---|
 | `req["params"]["id"]` | path capture for `:id`, including in a `before_action` |
 | `params["id"]` | merged input. A query value overrides the path value and a form field overrides both (3.7.3) |
-| `req["query"]` / `req["form"]` | the separate query string and form fields |
+| `req["query"]` / `req["form"]` | the separate query string and form fields. `req["query"]` is always a hash since 3.9.2 (nil without a query string before): test `.any?`; `req["form"]` is nil without a form |
+| `raw_query()` | the query string as sent, for a signature made over it (3.11.0+); nil without one |
+| `raw_body()` | the body as sent, in a `Bytes` (3.9.0+); `req["body"]` is text and spoils a binary body. nil for a multipart form |
 | `req["json"]` | parsed JSON body (`?? {}` when absent) |
 | `req["headers"]["x-api-key"]` | lowercase header names |
 | `req["method"]`, `req["path"]` | |
@@ -129,7 +132,7 @@ end
 | sets `@fields` and returns no explicit response | implicit render if `views/<controller>/<action>.html.slv` exists |
 | `render("posts/new")` | another view, same `@fields` |
 | `render("posts/new", {}, {"status": 422})` | with status |
-| `render("feed", {}, {"headers": {"Cache-Control": "public, max-age=60"}})` | extra headers, replacing a default of the same name (any case); options are `layout`/`status`/`headers` only — another key, a CR/LF in a value or a non-token name raises (unreleased after 2.32.0; up to 2.32.0 `headers` was silently dropped) |
+| `render("feed", {}, {"headers": {"Cache-Control": "public, max-age=60"}})` | extra headers, replacing a default of the same name (any case); options are `layout`/`status`/`headers` only — another key, a CR/LF in a value or a non-token name raises (since 2.33.0; up to 2.32.0 `headers` was silently dropped) |
 | `render("misc/bare", {"layout": false})` | no layout |
 | `redirect(post_path(@post))` | 302; **local paths only** — a full URL raises (500) |
 | `render_json(data)` / `render_json(data, 201)` | JSON, `Content-Type: application/json` |
@@ -137,6 +140,7 @@ end
 | `{"status": 200, "headers": {...}, "body": "..."}` | raw response (any hash with `"status"`) |
 | `halt(403, "Forbidden here")` | raises → 403 text/plain, no `return` needed |
 | `throw SomeDomainError.new("msg")` | 422 (class `< DomainError`) |
+| `CreateOrder.from_json(req["body"])` refused | 422 for a wrong, missing or unknown field, 400 for a text that is not JSON (3.11.0+; a 500 before) |
 | `Post.find(missing)` | 404 |
 
 **Empty 200 after building a hash (3.7.3).** A last expression such as
@@ -151,7 +155,7 @@ In a request spec, check a marker in `res_body(response)` or a key in
 `render("v", data)` never modifies `data`: `req`, `params`, `cookies` and the
 `@fields` go into a copy, so a `const` of defaults is safe to pass.
 
-Response cache (after 3.7.5): a page whose view reads the database, a file, `KV`
+Response cache (since 3.8.0): a page whose view reads the database, a file, `KV`
 or the time is rendered every time. Before, production could keep its first
 render. Image variants (`?w=…`) are sent
 `Cache-Control: private`; `SOLI_ATTACHMENTS_PUBLIC_CACHE=1` lets a CDN keep them
@@ -216,8 +220,8 @@ end
 Top-level `def` actions in `app/controllers/*.sl` also work (per docs,
 unverified here). Shared logic belongs on a base controller/model/service —
 two files declaring the same top-level name make `soli serve` refuse to boot.
-`app/helpers/*.sl` functions are visible in views only; model classes are not
-resolvable from `.slv` templates — compute in the controller.
+`app/helpers/*.sl` functions are visible in views only. Query in the controller,
+not in the view.
 
 ## Feature slices (`app/features/`, since 3.2.0)
 
@@ -229,14 +233,14 @@ subscribers, `*_spec.sl` never (run by `soli test`), the rest with the models.
 app/features/billing/pay_invoice/
 ├── pay_invoice.sl              # module Billing / class PayInvoice — static def call(...)
 ├── pay_invoice_controller.sl   # module Billing / class PayInvoiceController < Controller
-├── show.html.slv               # its views (unreleased, after 3.2.1)
+├── show.html.slv               # its views (since 3.2.2)
 └── pay_invoice_spec.sl
 ```
 
 - The controller's route key comes from its **class**, not its folder:
   `Billing::PayInvoiceController` → `"billing/pay_invoice#create"` in
   `config/routes.sl`. A `*_controller.sl` without a `…Controller` class stops the boot.
-- Views (unreleased, after 3.2.1): `billing/pay_invoice/show` is looked up in the
+- Views (since 3.2.2): `billing/pay_invoice/show` is looked up in the
   folder of the controller keyed `billing/pay_invoice` (or
   `app/features/billing/pay_invoice/`) before `app/views/`; implicit views,
   `render("x")` and `partial("billing/pay_invoice/line")` (`_line.html.slv`) included.
@@ -244,7 +248,7 @@ app/features/billing/pay_invoice/
   `app/views/billing/pay_invoice/`.
 - `soli generate feature billing/pay_invoice` writes the use case, controller,
   spec and route (since 3.2.1).
-- **`Action`** (unreleased, after 3.2.1): one endpoint that declares its own route.
+- **`Action`** (since 3.2.2): one endpoint that declares its own route.
 
   ```soli
   module Billing
@@ -265,12 +269,12 @@ app/features/billing/pay_invoice/
   route line in a class that is not `< Action` is an error. An app class of
   its own named `Action` (a model, say) replaces the builtin: rename it before
   using `< Action` in a slice.
-- **Keeping slices apart** (unreleased, after 3.2.1): with `[slices]` in
+- **Keeping slices apart** (since 3.2.2): with `[slices]` in
   `soli.toml`, `soli lint` reports a slice naming a class another slice
   declares (`smell/slice-coupling`); shared code goes in the context
   (`app/features/billing/rules.sl`, `app/models`) or travels as an event.
   Exceptions: `"billing/refund" = ["billing/pay_invoice"]`. No table, no check.
-- **Pure domain** (unreleased, after 3.2.1): `smell/impure-domain` flags a
+- **Pure domain** (since 3.2.2): `smell/impure-domain` flags a
   `ValueObject` / `DomainEvent` / `DomainError` subclass or an `invariant`
   that reaches I/O (`db`, `@sdbql`, `Model.find/where/…`, `HTTP`, mail,
   `getenv`, `File`, `DateTime.now`, `uuid_v4`, `Crypto.random_*`, jobs,

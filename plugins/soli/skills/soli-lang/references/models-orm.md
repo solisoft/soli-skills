@@ -1,4 +1,4 @@
-# Models and the ORM (verified on soli 2.28.2, SQLite adapter; rechecked on 2.36.3)
+# Models and the ORM (verified on soli 2.28.2, SQLite adapter; rechecked on 2.36.3, a few points on 3.12.0)
 
 ## Database setup without SoliDB (SQLite)
 
@@ -62,7 +62,7 @@ post_record._key                 # string key (UUID); `id` is nil on a plain cre
                                  # in the hash are dropped by create, create_many,
                                  # find_or_create_by, upsert, update(hash) and update_all —
                                  # pick a key with Post.create(attrs, {"key": "…"})
-                                 # attr_accessible covers owner.posts.create(hash) too after 3.7.5
+                                 # attr_accessible covers owner.posts.create(hash) too since 3.8.0
                                  # (through 3.7.5 a relation create wrote every key)
 post_record._errors              # nil on success
 Post.find(key)                   # RAISES "Post with id 'x' not found" → 404 in a request
@@ -71,7 +71,7 @@ Post.first_by("title", "Hello")  # nil on miss
 Post.find_or_create_by("title", "Foc", {"body": "x"})
 Post.new({"title": "Draft", "body": "b"}).save   # → true; Post.new() needs ()
 post_record.title = "New"
-post_record.save                 # true / false; on success _errors == []
+post_record.save                 # true / false; on success _errors is nil
 post_record.update({"title": "x"})   # SKIPS callbacks (before_save didn't run)
 post_record.delete
 Post.count                       # Int
@@ -179,7 +179,7 @@ Terminators and what they actually return:
 | `.pluck("title")` | **a QueryBuilder** — use `.pluck("title").all` → `["Aaa", "Bbb"]` |
 | `.sum("views")` | a QueryBuilder — `.sum("views").first` → 12 |
 | `.aggregate({"total": ["sum", "views"], "n": ["count"]}).first` | `{n => 2, total => 12}` |
-| `.where(...).update_all({...})` | bulk update, skips validations/callbacks; encrypts `encrypts` fields after 3.7.5 (before, it stored them in clear) |
+| `.where(...).update_all({...})` | bulk update, skips validations/callbacks; encrypts `encrypts` fields since 3.8.0 (before, it stored them in clear) |
 | `.where(...).delete_all` | bulk delete of the matching rows |
 | `Model.paginate({"page": 1, "per": 20})` | `{records => [...], pagination => {page, per, total, total_pages}}` |
 
@@ -231,7 +231,7 @@ itself created.
 Also documented (unverified): `has_one`, `has_and_belongs_to_many`,
 `{"class_name": "User", "foreign_key": "author_id"}`, `includes_count`.
 
-## Row-level multi-tenancy: tenant_owned (main after 2.44.2)
+## Row-level multi-tenancy: tenant_owned (since 2.45.0)
 
 One collection holds every customer, a `customer_id` per row. Declare it and
 Soli refuses, at run time, a query on the model that does not name one tenant:
@@ -297,7 +297,7 @@ two records that break a `uniqueness` validation in one block is refused
 On a SoliDB older than 2.10.2 those reads return committed data: the count
 leaves the block's inserts out and both records commit.
 
-After 3.7.5:
+Since 3.8.0:
 - Postgres: a refused write (a `create` that breaks a unique index gives
   `_errors`, no raise) ends the whole transaction, and the commit raises
   `nothing was stored`. Before, the block returned normally with nothing
@@ -337,14 +337,14 @@ replica_delay = 2                 # seconds a client that wrote keeps reading th
   written (`_updated_at` stays: `touch`). A record holding a list still
   overwrites it on save: append from concurrent requests with
   `record.push_to("tags", v)` / `add_to_set` / `pull_from` (3.2.3 on SoliDB;
-  SQL document tables since #1313, unreleased; tables with real columns raise),
+  SQL document tables since 3.2.4; tables with real columns raise),
   one atomic UPDATE, answering the stored list. Equality is exact JSON
   equality; a field holding a non-list raises.
 - `--dev`: the dev bar's DB panel header shows `ROLE READING|WRITING` and
   tags each query `replica`/`primary`; `dev_queries()` entries gain
   `replica: true/false` (key absent when no connection has replicas).
 
-## I18n in models (main after 2.42.3, verified on SoliDB)
+## I18n in models (since 2.43.0, verified on SoliDB)
 
 ### Validation messages
 
@@ -378,7 +378,8 @@ value_object value_object_list foreign_key still_referenced stale`;
 - A new language = a `config/locales/nl.yml`; missing codes fall back to English.
 - `soli i18n:export fr` → `config/locales/soli.fr.yml`; `soli i18n:missing nl
   [--from en]` exits 1 when keys are missing. `soli test` loads `config/locales`.
-- No `record.valid?`: validations run on `save` / `create`.
+- `record.valid?` runs the validations without saving (checked on 3.12.0);
+  `save` / `create` run them too.
 
 ### Translated fields
 
@@ -432,14 +433,14 @@ article.update({"title": "Hi"})      # default locale → writes the COLUMN
 
 - `encrypts(:ssn)` — string fields, AES-256-GCM with `SOLI_ENCRYPTION_KEY`;
   cannot be filtered on by value.
-- After 3.7.5 a stored value starts with `soli2:` and opens only in its own
+- Since 3.8.0 a stored value starts with `soli2:` and opens only in its own
   table and field. Older values are still read; an older Soli cannot read new
   ones, so upgrade every server that shares the database first. Before renaming
   the field, model or table, keep the old name:
   `encrypts(:tax_number, {"bound_as": "users.ssn"})`.
 - A raw write (`db.query`, `@sdbql{}`, `tx.create`) is not encrypted: pass
   `Crypto.encrypt_field(value, "users.ssn")`, read with
-  `Crypto.decrypt_field(stored, "users.ssn")` (both after 3.7.5).
+  `Crypto.decrypt_field(stored, "users.ssn")` (both since 3.8.0).
 - Values already in clear stay so on a plain `save`, which writes only what
   changed. Name the field: `user.save({"ssn": user.ssn})`. Check the key first:
   with a wrong one the ciphertext would be encrypted again.
@@ -488,7 +489,7 @@ class Order < Model
 end
 
 class Account < EventSourced              # emit / apply / Account.load(id)
-  static snapshot_every: Int = 100        # unreleased on main (after 2.40.0)
+  static snapshot_every: Int = 100        # since 2.40.1
   balance: Int = 0
   def deposit(cents: Int)
     @emit(Deposited.new(cents))
@@ -546,6 +547,19 @@ For a purge, verify the target keys on a disposable fixture. `REMOVE … OPTIONS
 cursor's `deleted` count and read back the remaining keys. See the `solidb`
 skill for write options.
 
+## Models on real tables (`table "…"`)
+
+Fixed on SQLite, Postgres and MySQL; on an older version, work around them:
+
+- 3.10.1: `.order`, `.first`, `.last`, `.paginate` sort numbers as numbers (as
+  text before: `9` ahead of `50`).
+- 3.11.0: `find_each`, `in_batches` and `find_in_batches` end (they repeated the
+  first batch); `join` and `includes` take a hash filter; `find` gives a date as a
+  `DateTime`, as lists do; `changed?` is false right after a read; MySQL takes
+  `created_at` / `updated_at`.
+- 3.9.0: `find_by_sql` returns numbers, dates, booleans and JSON (nil before on
+  Postgres and MySQL).
+
 ## Migrations
 
 Generate, never hand-name: `soli db:migrate generate create_comments`
@@ -565,7 +579,7 @@ def down(db)
 end
 ```
 
-**Counter fields** (unreleased — not in 2.36.3; observed on a build of `main`
+**Counter fields** (since 2.37.0; observed
 against a SoliDB build after 2.11.0, 2026-11-16). SoliDB numbers a field on
 insert, never twice the same and with no gap:
 
@@ -660,7 +674,7 @@ generator's stub also lists SQL-only helpers (`db.create_table("users",
 {...columns})`, `db.add_index`, `db.add_column`, `db.rename_column`,
 `db.drop_column`, `db.execute`) and SoliDB `db.query("SDBQL")` — unverified
 here. The generators pick a free version. Versions are unique per
-connection. On main (unreleased), the runner resolves implicit targets before
+connection. Since 3.4.0 the runner resolves implicit targets before
 checking duplicates and orders versions numerically. Before rollback it
 checks every selected migration's connection, version and recorded name
 against the histories in scope, even when the last file for a connection is
@@ -683,5 +697,14 @@ Concerns: `app/models/concerns/x.sl` (`module X … end`, `included do … end`,
 that folder loaded after the models and the app failed to boot ("Undefined
 variable 'X'"); after, module files load first.
 
-Commands: `soli db:migrate up | down | status | redo | reset`,
+A migration, a seed and `soli runner` load what the server loads, in its order
+(since 3.11.6): models, services, policies, mailers, `app/features`, then
+`config/adapters.sl`. Before, models, services and adapters only: a class of
+`app/features` was "Undefined variable".
+
+Since 3.8.0 an applied file is recorded with its checksum: editing it stops
+`up`, `down`, `redo` and `reset`. Write a new migration, or roll back before
+editing. `soli db:migrate verify --json` checks them in CI.
+
+Commands: `soli db:migrate up | down | status | redo | reset | verify`,
 `soli db:seed generate <name>`, `soli db:seed`.

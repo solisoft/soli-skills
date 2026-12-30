@@ -70,7 +70,7 @@ controller, application helper, `authenticate` middleware, the `--eui` counter
 `# coverage: off` in a file's leading comment block drops it from the report
 (the EUI catalogue carries it). Without `--coverage-min`, a report below 80%
 prints ❌ but exits 0.
-Unreleased (after 3.2.4): when the specs call the app, the report adds
+Since 3.3.0, when the specs call the app, the report adds
 `Route coverage: N% (hit/total routes reached by e2e specs)` and lists the
 routes no request matched (all of them with `--show-uncovered`): the quickest
 way to find the e2e specs an app still lacks.
@@ -82,7 +82,16 @@ soli test --no-coverage                # fast loop
 soli test --filter "json"              # describe+test name contains text
 soli test --coverage-min 90.0 --show-uncovered
 soli test --fail-fast --require-assertions --jobs 4
+soli test --affected --explain         # 3.8.0+: the specs that reach the changed files, and why
+soli ci --base main                    # 3.8.0+: fmt --check, lint, check, then the affected specs
+soli ci --plan --base main             # what that would run, without running it
 ```
+
+`soli ci` runs the specs in a temporary copy with a SoliDB of its own (`solidb` on
+PATH, or `SOLI_TEST_SOLIDB`). Exit 1 = a check failed, 2 = it could not check
+everything (no tests, pending ones, no database). When it cannot tell what a
+change reaches, it runs the whole suite. Through 3.8.2 the selection missed specs
+that call a service or a job directly: upgrade before trusting it.
 
 A failing test is listed with its error text (unchanged, so specs matching
 messages keep working) and, when the error points into the spec, a code frame
@@ -91,6 +100,10 @@ of the failing line with "did you mean" and the error code (since 2.36.0).
 `print` / `println` / `puts` output from a spec is listed under that file's
 row in the report, `│ `-prefixed, once the suite ends (since 2.43.1; before,
 it was dropped).
+
+A typed function runs on the VM here, never as machine code: do not measure speed
+in a spec. A `@zeus{ … }` block is compiled (needs `zeus` and `clang` in CI); a
+library opened by `Zeus.load` is not: build it first.
 
 ## DSL
 

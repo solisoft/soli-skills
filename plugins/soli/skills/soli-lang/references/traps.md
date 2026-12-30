@@ -32,13 +32,13 @@ the version notes below, especially the range change in 3.0.
 | `xs.reduce(fn(acc) …, 0)` expecting `acc` | `fn(acc, x)` | a one-parameter reduce callback gets the `[acc, x]` pair |
 | `rows.group_by { \|r\| r.k }` | `rows.group_by("k")` | group_by/sum_by/max_by/min_by take a field name string |
 | `for k, v in hash` | `hash.each do \|k, v\| … end` | `v` is an index (0, 1, …), silently |
-| `hash.map { \|k, v\| v * 2 }` | `hash.values.map { \|v\| v * 2 }` | Hash#map wants `[k, v]` pairs and returns a hash; otherwise `{}` |
+| `hash.map { \|k, v\| v * 2 }` on Soli ≤ 3.11.3 | `hash.values.map { \|v\| v * 2 }` | `{}`: results that were not `[k, v]` pairs were dropped. Since 3.11.4 it gives an array, as in Ruby; a block that gives pairs builds a hash |
 | `h["a"]["b"] ?? d` | `h.dig("a", "b") ?? d` or `h["a"]&.b` | raises `Cannot access property 'get' on null` |
 | `h.has_key?("a")` / `key?` | `h.has_key("a")` | no such method |
 | `s.upper` / `s.lower` | `s.upcase` / `s.downcase` | static type error, or `Cannot access property 'upper' on String` at runtime |
 | `s[1..3]` / `s.slice(0, 3)` | `s.substring(0, 3)` | type error |
 | `"%.2f" % x`, `format(...)` | `x.round(2)` / `I18n.format_number` | not supported |
-| `case x when …` on Soli ≤ 3.3.0 | `match x { … }`, or an `if`/`elsif` chain (`case`/`when` parses on main after 3.3.0, #1320) | parse error |
+| `case x when …` on Soli ≤ 3.3.0 | `match x { … }`, or an `if`/`elsif` chain (`case`/`when` parses since 3.3.1) | parse error |
 | `loop do … end` | `while true … end` | parse error |
 | `"\(name)"`, `"${name}"` | `"#{name}"` | lexer error / literal text |
 | `@"raw"`, `[[raw]]` | `"""raw"""`, `r"raw"` | parse error / nested array |
@@ -54,20 +54,22 @@ the version notes below, especially the range change in 3.0.
 | In an `if`/`unless`/`elsif`/`while`/`for`/`match` head a `{` with no `\|` after it is the statement's brace body, so `if xs.map { 5 }.length > 0` is a parse error (a `{ \|x\| … }` block works there since card #657) | give the block a parameter: `{ \|x\| … }` |
 | A zero-arg method that is not auto-called prints `<method array.tally>` | add `()`: `xs.tally()` |
 | Brace-less `fn(x) x * 2` / `\|x\| x * 2` on its own line swallows the next statements | always `fn(x) { x * 2 }` |
-| Last line of a method starting with `fn(` is read as a named declaration (parse error) | `return fn(x) { … }` |
+| Last line of a method starting with `fn(` is read as a named declaration (parse error), through 3.7.5 | `return fn(x) { … }`; later versions take it bare, with braces |
 | `def name` without parens whose first body line starts with `(` | `def name()` |
 | Pattern arm `n if n > 0` before `[a, ...rest]` raises on array input | structural arms first |
 | `"#{"a #{x}"}"` (interpolation inside a string inside interpolation) | build the inner string first |
 | Assigning an outer variable's name inside a block mutates the outer one | rename, or `let` |
-| In a `def` (or a block inside it), a bare assignment rebinds a top-level variable only if it was bound before the `def` was defined; one bound later — further down, in another file, by a spec run earlier — leaves the `def`'s locals alone (main after 2.45.0). Before, the tree-walker (`soli test`, `--dev`) let any top-level binding win: two methods assigning `current` shared it once some code had left a top-level `current` (a spec passing alone, failing in the suite) | keep state across calls in a field, a static field or `Cache`; don't rely on a method rebinding a top-level variable |
+| In a `def` (or a block inside it), a bare assignment rebinds a top-level variable only if it was bound before the `def` was defined; one bound later — further down, in another file, by a spec run earlier — leaves the `def`'s locals alone (since 2.45.1). Before, the tree-walker (`soli test`, `--dev`) let any top-level binding win: two methods assigning `current` shared it once some code had left a top-level `current` (a spec passing alone, failing in the suite) | keep state across calls in a field, a static field or `Cache`; don't rely on a method rebinding a top-level variable |
 | A local named after a builtin (`options = …`, `stream = …` in a method, lambda or block) is a plain local on both engines — the builtin is fine outside the body — but calling `options(…)` in that same scope reaches the local; `soli lint` flags it as `smell/shadowed-builtin`. At the file's top level the assignment rebinds the builtin for the whole program, and `soli check` refuses it ("assigns a String to the builtin page_url()") | rename the local (`route_options`, `items`), or `let options = …` to shadow on purpose |
 | A local named after a `def` of the same file (`helper = 5` inside another def or a method): both engines rebind the global function, so a later `helper()` is "Cannot call non-function value"; `soli check` refuses it ("assigns a Int to the function helper() this file defines") | rename the local, or `let helper = …` to shadow |
 | Since 3.0 only `nil` and `false` are falsy: `if xs.length`, `if name`, `unless count` no longer fail on `0` or `""` (2.x made `0`, `""`, `[]`, `{}` falsy) | `xs.any?`, `name.present?`, `count > 0`; `x.blank? ? d : x` for a blank default |
 | `HTTP.get` / `get_json` raise on non-2xx | `HTTP.request(...)["status"]` to branch |
 | `params.keys` / `body.length` on a hash you did not build (params, JSON) | `params.keys()` / `body.length()`, or brackets — a bare read answers a key of that name first |
-| `super.m()` inside a block of a method (`xs.map { … super.m(x) … }`) raises "super used outside of a subclass method" on the VM (scripts, `soli serve`); `--tree` works | call super before the block (`doubled = super.m(x)`) and use the local in the block |
+| `super.m()` inside a block of a method (`xs.map { … super.m(x) … }`) raises `'super' outside of class` | call super before the block (`doubled = super.m(x)`) and use the local in the block |
 | An enum rebuilt from storage (`enum_field` read, `Status.parse`) is a new instance: `==`/`!=` compare it by value, but `[Status.Paid].includes?(stored)` is false (`includes?`, `index_of`, `uniq`, array/hash `==` compare enum elements by identity) | `xs.any? { \|s\| s == stored }` |
-| Closures made in an `each`/`map` block over its parameter, called later: one per element on the VM (scripts, production), all the last element under `--tree`/`--dev`/`soli test` | build them through a function, or keep the block's result instead |
+| Closures made in an `each`/`map` block over its parameter, called later: all the last element under `--dev` and `soli test` through 3.1 (one per element since 3.2) | build them through a function, or keep the block's result instead |
+| A subclass reads a constant of its parent by its bare name (`MAX`): "Undefined variable" | `@MAX` or `Parent::MAX` |
+| `total = 0` inside a function of a file that has a top-level `total` above it: the global changes, and a typed function stays off machine code | rename the local, or `let total = 0` |
 
 ## Framework traps
 
@@ -75,7 +77,7 @@ the version notes below, especially the range change in 3.0.
 |---|---|
 | `soli generate migration x` doesn't exist | `soli db:migrate generate x` |
 | A LiveView template raises `Undefined variable 'x'` for a state key the state lacks (a view would read nil) — the first render runs on `connect`'s state, often `{}` (seen on 3.1.0) | have the handler give every key the template reads a value: `{"handle": nil, "items": []}.merge(event_data["state"] ?? {})` |
-| A LiveView handler cannot tell which record its mount is about: `connect` had empty `params` up to 3.3.0, so pages shipped a `SoliLiveView.hooks` hook doing `pushEvent("mount", …)` | main after 3.3.0 (#1318): put it in the mount URL, `data-liveview-url="/live/socket/stock?handle=x"`, and read `event_data["params"]["handle"]` on `connect`; in a room, `params["room"]` is the accepted room: check it matches before trusting the handle |
+| A LiveView handler cannot tell which record its mount is about: `connect` had empty `params` up to 3.3.0, so pages shipped a `SoliLiveView.hooks` hook doing `pushEvent("mount", …)` | since 3.3.1: put it in the mount URL, `data-liveview-url="/live/socket/stock?handle=x"`, and read `event_data["params"]["handle"]` on `connect`; in a room, `params["room"]` is the accepted room: check it matches before trusting the handle |
 | `Model.find(id)` raises → 404 | never nil-check after it; `find_by`/`first_by` for nil |
 | `before_*` callback whose value is `false` aborts the save (`@flag \|\|= false` as last line!) | end callbacks with `true` |
 | `record.update(attrs)` skips callbacks | assign fields, then `record.save` |
@@ -87,9 +89,11 @@ the version notes below, especially the range change in 3.0.
 | `record.save` / `update` on a row deleted meanwhile | writes nothing and answers `false` (after 2.40.0, every adapter; the SQL adapters used to re-insert the row). `touch` raises; `Model.update(id, …)` returns the `"Error: … not found"` string. Create-if-missing is `Model.upsert(key, data)` |
 | `redirect("https://…")` raises (500) | local paths only (`redirect_external` per docs) |
 | `halt` / `forbidden()` / `find` miss inside `rescue`/`try` get swallowed | keep them outside |
-| `<%= h(x) %>` / `<%= attr(x) %>` escape twice | plain `<%= x %>` |
+| `<%= h(x) %>` escapes twice (`<%= attr(x) %>` too through 3.5.0) | plain `<%= x %>` |
+| `<% for k, v in hash %>` in a view: `k` is the pair, `v` an index | `<% hash.each do \|k, v\| %>` (3.11.4+; before, it gave the pair and an index too: loop over `hash.keys`) |
+| `<% xs.map do \|x\| %>…<% end %>`: a 500, only `.each`, `.each_with_index` and `.times` hold markup | prepare the list first, then `.each` |
 | `<%= partial(...) %>` shows markup as text | `<%- partial(...) %>` |
-| Model classes in `.slv` → 500 | compute in the controller |
+| Model classes in `.slv` answered a 500 on older versions; they are read by name now (checked on 3.12.0) | still compute in the controller (house style) |
 | Two files with the same top-level `def`/`class` → `soli serve` refuses to boot | put shared logic on a class |
 | `soli test` without `.env.test` exits immediately — apps made by `soli new` up to 2.34.0 have none | create it (SQLite works); later `soli new` writes one |
 | Form POST from a browser without CSRF token → 403 (`SOLI_CSRF_TOKENS=require` in new apps) | `form_with` / `csrf_field()` |
@@ -99,9 +103,39 @@ the version notes below, especially the range change in 3.0.
 | `@_private` controller fields are still readable as `@_private` in the view | don't rely on the underscore to hide data from templates |
 | On soli 3.1.0 and earlier, an action, hook or middleware that prints, mails, calls an API or writes the cache, then raises: in production the request is re-run on the interpreter (unless it wrote to the database first), so the effect happens twice (later releases answer the error and run nothing twice). Since 2.29.4 a request that ran out of `SOLI_HANDLER_TIMEOUT_SECS` is not re-run: it answers 500 at the budget, and a `rescue` cannot keep it looping | raise before the side effect, or catch the error in the action (`try`/`rescue`) |
 | A helper that reads `req`, `params`, `session`, `cookies` or `headers`, called from a custom `errors/404.html.slv` for a path no route matches: they are nil there (no request exists yet) | guard it: `return "guest" if req.nil?` |
-| Production keeps rendered pages per worker, keyed on the view, layout, locale and render data: a view that reads the database, a file or the time itself (`<%= DateTime.now.year %>`) shows its first value | compute it in the action and pass it as an `@field`; not cached at all: requests with a session, renders that set a cookie/session/flash or embed a CSRF token, data holding a record or other object |
+| Through 3.7.5, production keeps rendered pages per worker (since 3.8.0 a view that reads the database, a file, `KV` or the time is rendered every time), keyed on the view, layout, locale and render data: a view that reads the database, a file or the time itself (`<%= DateTime.now.year %>`) shows its first value | compute it in the action and pass it as an `@field`; not cached at all: requests with a session, renders that set a cookie/session/flash or embed a CSRF token, data holding a record or other object |
 | A helper in `app/helpers` calls a function only views have: `substring(...)`, `t(...)`, `l(...)`, `datetime_format(...)`, `public_path(...)`, `number_with_delimiter(...)`, `paginate(...)`, `component(...)`, `form_with`/`csrf_field`/`button_to`, a route helper (`posts_path()`) — "Cannot call non-function value", 500 | string methods (`text.substring(0, 3)`, `text.upcase`), or compute the value in the view and pass it in |
 | In an app made by `soli new` up to 2.29.3, the starter `truncate_text(...)` (when it cuts) and `capitalize(...)` answer 500 | replace their bodies: `return text if len(text) <= length` then `text.substring(0, length - len(suffix)) + suffix`; `text.substring(0, 1).upcase + text.substring(1, len(text))` |
+| `RateLimiter` or `rate_limiter_from_ip` with cookie, memory or disk sessions and two processes: each counts alone, a client gets the limit twice, and again after a restart | `SOLI_RATE_LIMIT_STORE=solidb` or `solikv` (3.11.6+); with `solidb`/`solikv` sessions it is shared already. Before 3.11.6, always per process |
+| `if req["query"]` is always true (an empty hash, 3.9.2+; before, `req["query"]["page"]` raised on a URL without a query string) | `if req["query"].any?` |
+
+## Changed from 3.8 to 3.12
+
+Same major, no pin to change, but an app that worked around the old answer must
+drop the workaround. Read `soli --version` first.
+
+| Since | Before | Now |
+|---|---|---|
+| 3.8.0 | `h.fetch(k) { … }` returned the block | it calls it |
+| 3.8.0 | `KV.set(k, v, "3600")` stored the key for ever | a ttl that is not a positive Int raises |
+| 3.8.0 | `owner.posts.create(params)` wrote every key | `attr_accessible` applies |
+| 3.8.0 | an applied migration could be edited | `db:migrate` stops until it is restored |
+| 3.8.1 | `gsub`/`replace` could build any size | past 64 MiB they raise (`SOLI_MAX_STRING_ALLOC_BYTES`) |
+| 3.9.0 | `JSON.parse` took a raw line break or tab inside a string | it raises: write `\n`, `\t` |
+| 3.9.0 | `find_by_sql` gave nil for numbers, dates, JSON… on Postgres and MySQL | the values |
+| 3.9.0 | a binary WebSocket message was dropped, or came as text | a `Bytes`: `message.to_string` |
+| 3.9.2 | `req["query"]` was nil without a query string | `{}`, always a hash |
+| 3.10.1 | `.order("id")` on a `table "…"` model sorted numbers as text | as numbers |
+| 3.11.0 | `Struct.from_json` threw strings | `InvariantViolation` (422), `MalformedJson` (400): `e.message` |
+| 3.11.0 | `find` gave a date column as text on a `table "…"` model | a `DateTime`, as lists did |
+| 3.11.4 | `hash.map` dropped what was not a pair | an array |
+| 3.11.4 | `{x: … for x in xs}` had one key, `"x"` | the value of `x` |
+| 3.11.4 | a block used as a value gave its first variable | its last expression |
+| 3.11.4 | `<% hash.each do \|a, b\| %>` gave the pair and an index | the key and the value |
+| 3.11.5 | `return` in `x = if …` assigned the value and went on | it leaves the method |
+| 3.11.5 | `next v`, `static LIST = KINDS`, `<%= case … end %>` were refused | accepted |
+| 3.11.6 | migrations and seeds loaded models and services only | what the server loads |
+| 3.11.6 | the last process to save a session won | both writes are kept, a sign-out holds |
 
 ## Changed in 3.0 (breaking; `www/docs/upgrading.md` in the soli repo has the how-to)
 

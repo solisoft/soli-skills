@@ -6,7 +6,8 @@ description: Use when writing, reading, reviewing or debugging Soli code in the 
 # Soli
 
 Check `soli --version` and the app's `soli_version` before relying on an example.
-The original checks used 2.28.2 and 2.36.3. See [silent failures](references/traps.md#silent-failures-in-soli-373)
+The original checks used 2.28.2 and 2.36.3; what changed from 3.8 to 3.12 was
+checked on 3.12.0 ([list](references/traps.md#changed-from-38-to-312)). See [silent failures](references/traps.md#silent-failures-in-soli-373)
 for cases tested on 3.7.3. Reproduce language questions with `soli -e 'print(...)'`
 or `soli file.sl` and HTTP behavior with a request spec.
 
@@ -19,6 +20,7 @@ soli check <files>          # static type check (same checker `soli script.sl` r
 soli test tests/<spec>.sl   # narrow first; coverage is ON by default (threshold 80%)
 soli test --no-coverage     # fast loop
 soli serve . --dev          # then curl the route: confirm status + markup
+soli ci --base main         # 3.8.0+: fmt, lint, types, then the specs a change reaches (needs `solidb` on PATH)
 ```
 
 `fmt` before `lint`: fmt fixes layout so lint's remaining output needs judgement.
@@ -96,7 +98,7 @@ Errors: `throw` (there is **no `raise`**), `try / catch e / finally / end`,
 typed `catch NotFound e`, `DomainError` subclasses become a 422 when uncaught
 in a request.
 
-On unreleased Soli, register cleanup with `defer file.close` or
+Since 3.5.0, register cleanup with `defer file.close` or
 `defer do … end` inside a function, method, constructor or lambda. The whole
 action runs at function exit, including on exceptions. It reads captured
 variables then. Actions run in reverse order, even when one raises. The
@@ -111,8 +113,8 @@ when targeting Soli 3.4.1 and earlier.
 - **Ruby blocks for iteration**: `xs.map { |x| x * 2 }`, `xs.each do |x| … end`.
   Keep `fn` for stored lambdas (with braces), `reduce(fn(acc, x) …, 0)`,
   `grouped(fn() { … })`, `respond_to` hashes, pipelines.
-- **Implicit returns**; `return` only for guard clauses — and before a last line
-  that would start with `fn(` (read as a named function declaration).
+- **Implicit returns**; `return` only for guard clauses (through 3.7.5, also
+  before a last line starting with `fn(`, read there as a named declaration).
 - **No `()` on zero-arg method calls** (`Post.all`, `@post.save`,
   `name.trim.downcase`, `DateTime.utc.to_unix`) — **except**: bare functions
   (`current_user()`, `session_destroy()`, `posts_path()`) and any method that
@@ -163,13 +165,15 @@ when targeting Soli 3.4.1 and earlier.
     `.present?`/`.blank?`, `xs.any?`/`.empty?`, `n > 0`. `x || default` keeps a
     blank text: `x.blank? ? default : x`. `soli lint` flags conditions that can
     no longer fail (`smell/always-true`).
-10. `<%= h(x) %>` and `<%= attr(x) %>` double-escape — `<%=` already escapes.
+10. `<%= h(x) %>` double-escapes: `<%=` already escapes (`attr(x)` did too
+    through 3.5.0).
 11. `Model.find` raises (→ 404 in a request); `find_by`/`first_by` return nil.
     Never nil-check after `find`.
 12. Migrations: `soli db:migrate generate <name>` — `soli generate migration`
     does not exist.
 13. `return` inside `each do … end` leaves only the block. Use `for x in xs`
-    for an early method return. `next` skips one element (`map` keeps a nil for it) and `break`
+    for an early method return. `next` skips one element (`map` keeps a nil for it, or `v` with
+    `next v`, 3.11.5+) and `break`
     stops the whole iterator, which answers nil (since 2.36.0). On 2.36.0–2.36.2
     under `soli serve` a `next` in a block ended the loop — run ≥ 2.36.3.
 14. 3.0 is a major version: besides 2 and 9 above, a call refuses what it does
@@ -177,6 +181,11 @@ when targeting Soli 3.4.1 and earlier.
     declares `soli_version = "2.x"` is refused. Check the project's
     `soli_version` before applying 3.0 rules to 2.x code; list in
     references/traps.md ("Changed in 3.0").
+
+15. A heavy loop over numbers belongs in a **typed** `def` or `static def`
+    (`Int`, `Float`, `Bool` and arrays of them, end to end): it runs as machine
+    code, in requests too since 3.11.6. For bytes and text, `@zeus{ … }`
+    (3.12.0+). See references/language.md, "Fast code".
 
 ## Framework at a glance
 
@@ -273,13 +282,13 @@ of a JS/Python name (`pad_start` → `did you mean 'lpad'?`) — read the hint.
 
 | File | When |
 |---|---|
-| `references/language.md` | syntax, types, collections, blocks/lambdas, classes, modules/imports, pattern matching, errors, strings, truthiness |
+| `references/language.md` | syntax, types, collections, blocks/lambdas, classes, structs, modules/imports, pattern matching, errors, strings, truthiness, fast code (typed functions, `@zeus`, `Floats`) |
 | `references/stdlib-builtins.md` | String/Array/Hash/number methods, JSON, XML (parse, find/xpath, build, stream), DateTime/Duration, Regex, Crypto (TOTP, `qr_svg`), passwords, JWT, SAML, passkeys (`WebAuthn`), Base64, files, env, HTTP, app metrics (`Metrics`), V validation, realtime (WebSockets, `broadcast`, `SOLI_REALTIME_BUS`) |
 | `references/controllers-routing.md` | routes, resources/helpers, actions, request access, response shapes, before_action, halt, JSON APIs, uploads |
 | `references/models-orm.md` | Model API, validations, callbacks, associations, I18n (validation messages, names, translated fields), query builder, aggregates, row-level multi-tenancy (`tenant_owned`, `across_tenants`), grouped, transactions, migrations' `db` API, SQLite setup |
 | `references/views-forms.md` | ERB `.html.slv`, escaping, loops, partials, layouts, form_with, button_to, csrf, components |
 | `references/testing.md` | spec DSL, hooks, assertions, E2E client, assigns/view_path, coverage, .env.test, worker databases, shared fixtures, jobs and mail |
-| `references/middleware-sessions-security.md` | middleware directives, sessions, cookies, flash, CSRF, permit, SSRF |
+| `references/middleware-sessions-security.md` | middleware directives, sessions, cookies, flash, CSRF, permit, SSRF, rate limits, several processes |
 | `references/cli.md` | `soli new/serve/test/fmt/lint/check/routes/db:*`, generators (`auth --passkeys/--two-factor`, `saml`, `audit`, `oauth`, scaffold), profiler, `soli dap`/`lsp`, code graph |
 | `references/traps.md` | the footgun cheatsheet — skim before writing code |
 

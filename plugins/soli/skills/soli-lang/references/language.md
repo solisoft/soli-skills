@@ -1,4 +1,4 @@
-# Soli language reference (verified on soli 2.28.2; rechecked on 2.36.3)
+# Soli language reference (verified on soli 2.28.2; rechecked on 2.36.3, changes up to 3.12.0 on 3.12.0)
 
 Run anything below with `soli file.sl` or `soli -e '...'`. Scripts execute
 top-to-bottom; no `main`.
@@ -30,6 +30,9 @@ total_sum = 0
 end
 total_sum   # 6
 ```
+
+In a script, through 3.11.0, a block did not see a variable born in the `if`,
+loop or `try` around it at the top level (nil, or the former value).
 
 Use `let` inside the block only when you want a fresh local with the same name.
 Avoid naming a variable after a builtin/global function (`url`, `response`,
@@ -117,6 +120,11 @@ satisfy the declared return type. Short-circuit guards such as `s != nil && s.up
 In strict mode, `!s.nil? && s.upcase == "A"` protects the call just like
 `s != nil && s.upcase == "A"`. The right side of `!s.nil? || ...` can run
 when `s` is nil.
+
+A variable assigned in an `if`, `case`, loop or `try` may be read after it
+(nil when the branch did not run). Through 3.11.4 `soli check` refused it though
+the program ran: assign it before the block there. A `let`, a `for` or `catch`
+variable and what a block creates stay inside.
 
 `soli check` also reads the views' code (`--no-views` skips): a misspelt
 helper, a wrong argument count or an unknown member of a known class is
@@ -264,11 +272,15 @@ xs.each do |x|
   break if x == :stop       # in a block: stop the iterator
 end
 xs.map { |x| next if x < 0; x * 2 }   # a skipped element is nil, not dropped
+xs.map { |x| next 0 if x < 0; x * 2 } # `next v` gives v for that element (3.11.5+; a compile error before)
+email = row["email"] || next          # 3.11.5+: next/break/return after ||, &&, ??, in ? : and match arms
+[x * 2 for x in xs if x > 1]          # comprehension: this one drops the others
+{x: x * 2 for x in xs}                # hash comprehension, x is the key (through 3.11.3 the key was the text "x")
 3.times { print("hi") }     # a block may leave out the index
 ```
 
 ```soli
-# case / when — on main after 3.3.0 (#1320); a parse error up to 3.3.0: use `match`
+# case / when — since 3.3.1; a parse error up to 3.3.0: use `match`
 label = case status
 when "draft", "review" then "pending"   # several values: any of them
 when 1..5 then "a range contains it"    # `...` leaves the end out
@@ -282,7 +294,8 @@ end
 ```
 
 `case` is a value like `if`; to destructure or bind names, use `match`. No
-`if … then … else … end` as an expression on one line, no `loop do`.
+`if … then … else … end` as an expression on one line (use `c ? a : b`), no
+`loop do`.
 
 ## Functions
 
@@ -333,8 +346,8 @@ inc()
 inc()                       # counter == 2
 
 def make_adder(n)
-  return fn(x) { x + n }    # `return` REQUIRED: a line starting with fn( is
-end                         # parsed as a named function declaration
+  fn(x) { x + n }           # with braces. Through 3.7.5 write `return fn(x) …`:
+end                         # the line was parsed as a named function declaration
 ```
 
 An iterator's block may declare fewer parameters than the iterator passes and
@@ -359,7 +372,9 @@ v = [1, 2, 3].map do |x|
 end
 ```
 
-A block's last expression is its value — no `return`.
+A block's last expression is its value — no `return`. So is a bare block's or a
+`match` arm's: `x = { let a = 2; a * 3 }` is `6` (since 3.11.4; before, `2`, its
+first variable).
 
 `break` in a block stops the iterator that called it (`each`, `map`, `times`…),
 which answers nil, as in Ruby; in a block passed to your own `def`, that `def`
@@ -438,6 +453,11 @@ Person.kind
   `Klass::MAX`, and `@MAX` / `obj.MAX` still work. A parameter or local named
   `MAX` wins in its method. Up to 2.34.0 only `@MAX` worked: bare `MAX` was an
   undefined variable and `Klass.MAX` raised.
+  A static field, a field default and a `scope` block read it too since 3.11.5
+  (`static LIST = KINDS`; before, "Undefined variable"). A **subclass** does not
+  read a parent's constant by its bare name: write `@MAX` or `Parent::MAX`.
+- Declare a class at the top level or in a module: `soli check` does not know a
+  class declared inside a `def`.
 - Inheritance: `class B < A`; constructor `super(args)`; parent method
   `super.method_name()`. Calling `super()` inside a regular method does not
   call the parent method.
@@ -456,7 +476,7 @@ interface Drawable {
   def draw() -> String;
 }
 
-# unreleased on main (after 2.39.5): the `end` form (braces still parse,
+# since 2.40.0: the `end` form (braces still parse,
 # `soli fmt` writes this one), parentheses optional
 interface Drawable
   def draw -> String
@@ -493,13 +513,13 @@ end
   `implements` or in a type (`-> Billing::Invoice`) is a parse error, and a
   `def f -> Named` returning an implementer RAISES at run time ("expected to
   return Named, got Person") — leave such returns unannotated there.
-  Unreleased on main: all four work. A module declares its ports
+  Since 3.2.0 all four work. A module declares its ports
   (`module Billing` / `interface PaymentGateway … end`), named bare in any
   file of the module and `Billing::PaymentGateway` elsewhere; `is_a?` /
   `implements?` take the interface itself; `Billing::PaymentGateway.new`
   raises "cannot instantiate interface". Parameter types are still not
   checked at run time (only returns).
-- Ports and adapters (unreleased on main; not in 3.1.0 — there, wire the
+- Ports and adapters (since 3.2.0; before, wire the
   adapter by hand, e.g. a `static def gateway` that picks one). Bind each
   port in `config/adapters.sl`, override per environment in
   `config/adapters/<APP_ENV>.sl` (`test.sl`, `development.sl`; `edge.sl`
@@ -576,6 +596,38 @@ end
 c = Color::Red
 ```
 
+### Structs: typed value objects (since 3.7.0; checked on 3.12.0)
+
+For request bodies, API answers and messages between slices. Frozen, compared
+by value, not stored.
+
+```soli
+struct CreateOrder
+  customer_id: String
+  month: Int(1..12)                                   # limits: 3.11.0+
+  quantity: Int(min: 1) = 1                           # a default makes it optional
+  currency: String(one_of: ["EUR", "USD"]) = "EUR"
+  reference: String(format: r"^[A-Z]{3}-\d+$")?       # `?` last: may be nil or missing
+  tags: Array<String(min_length: 2)>(max_length: 5) = []
+end
+
+order = CreateOrder.from_json(req["body"])            # or .new(a hash), .new(month: 3, …)
+order.with(month: 4)                                  # a changed copy; `order.month = 4` raises
+CreateOrder.schema()                                  # OpenAPI, limits included
+```
+
+- Limits: numbers take a range, `min`, `max`, `one_of`; strings `min_length`,
+  `max_length`, `one_of`, `format`; lists `min_length`, `max_length`. Literals
+  only, and only in a `struct`. A rule over two fields goes in a `ValueObject`
+  `invariant`.
+- A refused payload raises an `InvariantViolation` (`CreateOrder.month must be
+  between 1 and 12`), a 422 when uncaught; a text that is not JSON raises
+  `MalformedJson`, a 400 (3.11.0+; before, `from_json` threw plain strings for an
+  unknown field or bad JSON: a 500, and `catch DomainError` missed them). Read
+  `e.message`, not `e`.
+- No `def` in the body, no superclass. A default is not converted: `y: Float = 0`
+  stays an Int.
+
 ## Pattern matching
 
 ```soli
@@ -618,13 +670,20 @@ There is no `raise` function (`Undefined variable 'raise'`).
 
 A `try` is worth the value of the branch that ran (try body or the catch
 clause that took the error; `finally` adds none), since 2.35.0: a method may end in `try … catch … end`, and `port = try … catch e
-8080 end` parses. The assigned form runs as a lambda called on the spot — a
-`return` inside it leaves only the `try`. Up to 2.34.0 a tail `try` returned
+8080 end` parses. A `return` inside an assigned `try` leaves the **method**
+since 3.7.2 (before, only the `try`), and a `next` or `break` the loop since
+3.11.5: to assign a fallback and go on, end the `catch` with the value, without
+`return`. Up to 2.34.0 a tail `try` returned
 nil and `x = try` was a parse error; use postfix `rescue` there.
 
 `x = if c … elsif … else … end` (and `unless`) is a value the same way
 (nil when no branch ran), since 2.36.0; before, only `match`
-and the ternary `c ? a : b` were.
+and the ternary `c ? a : b` were. `return`, `next` and `break` inside one leave
+the method or the loop since 3.11.5; before, `x = if … return 0 … end` gave `0`
+to `x` and went on.
+
+A postfix `if`/`unless` ends with its line. Through 3.11.4 a next line starting
+with `-` joined the condition (`print(n) if n < 10`, then `-1`).
 
 An unknown name gets a suggestion when a known one is close (since
 2.34.0): `Undefined variable 'countr' (did you mean 'counter'?) at 8:9`,
@@ -653,6 +712,9 @@ catch DomainError e
   e.to_s             # "InsufficientFunds: balance too low"
 end
 ```
+
+A class of a module is caught as `catch Billing::Refused e`, or `catch Refused e`
+inside `module Billing` (since 3.9.2).
 
 Errors raised by Soli itself (index out of bounds, failed `find`, a missing
 method) arrive in `catch` as **strings** (`e.class == "string"`), so typed
@@ -693,6 +755,71 @@ plus(2, 2)
 All modules share one global namespace: a same-named top-level `def` elsewhere
 replaces yours. Inside an app, models/controllers/helpers are auto-loaded —
 don't import them.
+
+## Fast code: typed functions, `@zeus`, `Floats`
+
+**Try a typed function first.** A top-level `def`, a `static def` or a method of
+a plain class (no superclass, no `include`) is compiled to machine code when it
+is loaded if every parameter and the return value are annotated `Int`, `Float`,
+`Bool` or an array of one, and the body only computes, branches, loops and reads
+or writes such arrays. Nothing to turn on. In scripts since 2.11.1, methods and
+arrays since 3.11.4, `static def` and `soli serve` since 3.11.6.
+
+```soli
+class Checksum
+  static def adler(bytes: Int[]) -> Int
+    low = 1
+    high = 0
+    for byte in bytes
+      low = (low + byte) % 65521
+      high = (high + low) % 65521
+    end
+    high * 65536 + low
+  end
+end
+```
+
+- Put the whole loop inside the typed function; each call from other code costs.
+- One string, hash, `print`, array literal, `push`, `map`, `try`, default value or
+  global in the body leaves the function on the VM: no error, just slower.
+  `SOLI_NATIVE_LOG=1` says which functions were refused and why.
+- Not compiled under `soli test`, in the REPL or with `--inspect`: time it with
+  `soli script.sl` or `soli serve`.
+
+**`@zeus{ … }` (3.12.0+)** for what that leaves out: text, bytes, structs,
+arrays built inside. [Zeus](https://github.com/solisoft/zeus) is a compiled
+language with Soli's syntax.
+
+```soli
+# app/services/text_tools.sl — a class for the whole app
+TextTools = @zeus{
+  def count_lines(text: String) -> Int
+    lines = 0
+    for b in text.bytes
+      lines += 1 if b == 10
+    end
+    lines
+  end
+}
+TextTools.count_lines("a\nb\n")   # 2
+```
+
+- Needs `zeus` and `clang` where it is compiled: scripts, `soli test` and
+  `serve --dev` compile on the spot. **Production does not compile**: run
+  `soli zeus build` on the server's system and processor family and deploy
+  `native/zeus`, or the server refuses to start. `soli build` does it itself.
+- Not in a view (put it in a service). `_name` functions are private to the block.
+  `#{…}` puts no Soli value into a block: pass arguments.
+- What crosses: Int, Float, Bool, String, arrays of numbers or Bools, `Byte[]`
+  (a string or `Bytes` in, `Bytes` out). No hash, no instance.
+- `Zeus.load("stats")` opens a library built apart (`native/libstats.so`). It runs
+  native code: never build the name from a request.
+- Linux and macOS only, tried so far on Linux x86-64.
+
+**`Floats` (3.12.0+)**: `Floats.new(n)` (zeros) or `Floats.from_array(xs)`, given to
+a `Float[]` parameter of a Zeus function without a copy. `[i]`, `[i] =`, `length`,
+`fill`, `to_array` and `for x in f`; no `map` (`f.to_array.map { … }`), fixed
+length. Loops written in Soli are not faster with it.
 
 ## Dependency files
 

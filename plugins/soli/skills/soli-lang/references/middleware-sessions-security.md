@@ -1,4 +1,4 @@
-# Middleware, sessions, cookies, security (verified on soli 2.28.2; not rechecked on 2.36.3)
+# Middleware, sessions, cookies, security (verified on soli 2.28.2; the parts marked 3.x come from later releases)
 
 ## Middleware
 
@@ -80,6 +80,18 @@ from session creation. With two cookies of one name, the **first** wins (as
 Rack). An `https://` `APP_BASE_URL` makes cookies `Secure`
 (`SOLI_FORCE_SECURE_COOKIES=0` opts out).
 
+### Several processes (behind a balancer, or during a deploy)
+
+- Share the sessions with `SOLI_SESSION_DRIVER=solidb` or `solikv`. `disk` is for
+  one process. Since 3.11.6 two processes writing one session keep both writes
+  and a sign-out holds; before, the last to save won, and could sign the user
+  back in.
+- `RateLimiter`, `rate_limiter_from_ip` and `spam_check` then count together, and
+  survive a restart (3.11.6+). With cookie, memory or disk sessions each process
+  counts alone: set `SOLI_RATE_LIMIT_STORE=solidb` or `solikv`. `memory` keeps one
+  count per process. Under `APP_ENV=test` they count in
+  memory unless it is set. If the store does not answer, nobody is refused for it.
+
 ## Cookies
 
 ```soli
@@ -158,23 +170,26 @@ CSRF gate, as for any other request.
 
 ## Other security behaviours (verified)
 
-- `redirect("https://example.com")` raises (500) — local paths only.
+- `redirect("https://example.com")` raises (500) — local paths only;
+  `redirect_external(url)` for a trusted address of yours.
+- HTTPS without a proxy (3.9.0+): `SOLI_TLS_CERT` and `SOLI_TLS_KEY` (PEM files),
+  `SOLI_TLS_PORT` to keep plain HTTP on the main port.
 - `halt(403, "…")` → 403 text/plain.
 - Uncaught `DomainError` subclass → 422.
 - `HTTP.*` refuses loopback/private hosts (SSRF guard); allow a sidecar with
   `SOLI_HTTP_ALLOW_HOSTS=127.0.0.1:9090` in the environment and request that
   literal host.
 - Under `soli serve`, file builtins are jailed to the app directory.
-- After 3.7.5, gzip request bodies inflate to 32 MiB at most (was 80):
+- Since 3.8.0, gzip request bodies inflate to 32 MiB at most (was 80):
   `SOLI_MAX_INFLATED_BODY_SIZE`.
-- After 3.7.5, `--dev` behind a proxy or tunnel treats a visitor whose
+- Since 3.8.0, `--dev` behind a proxy or tunnel treats a visitor whose
   forwarding header names another machine as remote (no console, 404 on the dev
   pages). nginx's bare `proxy_pass` sends no such header: add
   `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`, or do not
   publish a `--dev` server. The console runs code on the machine.
-- After 3.7.5, `/__soli/mobile` in production is 404 until `SOLI_MOBILE_TOKEN`,
+- Since 3.8.0, `/__soli/mobile` in production is 404 until `SOLI_MOBILE_TOKEN`,
   or `SOLI_MOBILE_USER` and `SOLI_MOBILE_PASSWORD`, is set; `SOLI_ADMIN_*` alone
   no longer turns it on.
-- `Crypto.canonical_json` raises on a hash holding both `1` and `"1"` (after
-  3.7.5).
+- `Crypto.canonical_json` raises on a hash holding both `1` and `"1"` (since
+  3.8.0).
 - `password_hash`/`password_verify` are Argon2id.

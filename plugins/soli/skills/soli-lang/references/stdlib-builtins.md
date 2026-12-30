@@ -1,4 +1,4 @@
-# Builtins and core methods (verified on soli 2.28.2; rechecked on 2.36.3)
+# Builtins and core methods (verified on soli 2.28.2; rechecked on 2.36.3, changes up to 3.12.0 on 3.12.0)
 
 Rule of thumb: methods listed here run without `()` when they take no
 arguments. If a bare call prints `<method array.tally>` or similar, the
@@ -82,7 +82,7 @@ xs.count { |x| x > 1 }
 xs.select { |x| x > 1 } / xs.reject { |x| x > 1 }   # select == filter
 xs.sort_by { |x| -x }
 models.sort_by { |row| row.rank }   # string keys like sort_by("rank") read hash entries
-xs.sort_by { |x| [x.page, x.y] }   # tuple = composite key (unreleased; through 2.38.1 arrays compared equal and the order was kept)
+xs.sort_by { |x| [x.page, x.y] }   # tuple = composite key (since 2.39.0; before, arrays compared equal and the order was kept)
 xs.each_with_index do |x, i|
   print("#{i}:#{x}")
 end
@@ -106,7 +106,7 @@ rows.pluck("n")
 rows.map(&:n).sum         # &:name reads a key, a field, or calls a method
 ```
 
-On main (unreleased), `sum_by` includes Decimal fields and skips missing
+Since 3.4.0, `sum_by` includes Decimal fields and skips missing
 or non-numeric fields. Both `sum` and `sum_by` follow the order of addition,
 including promotion and overflow. `avg` and `avg_by` include Decimal values
 and return Float. They sum Int and Decimal contributions exactly before
@@ -117,7 +117,8 @@ and `max`. Decimal ordering uses the exact binary value of a Float, so
 minor units. Allocation raises if a weighted amount or share is out of range.
 `Money.add`, `Money.sub` and `Money.mul` raise on decimal overflow.
 
-Missing: `each_slice`, `reduce(init) { }`, `max_by { }`, array `-`.
+Missing: `each_slice`, `reduce(init) { }`, `max_by { }` (a field name only).
+`[1, 2, 3] - [2]` works.
 
 ## Hash methods
 
@@ -126,7 +127,7 @@ h = {"a": 1, "b": 2}
 h.keys / h.values / h.length / h.empty?
 h.has_key("a")              # true — NOT has_key?, key?, include?
 h.fetch("z", 0)             # 0
-h.fetch("z") { |k| "no #{k}" }  # calls the block after 3.7.5; before, it returned the block itself
+h.fetch("z") { |k| "no #{k}" }  # calls the block since 3.8.0; before, it returned the block itself
 h["z"]                      # nil
 h.dig("a")                  # nested: {"a": {"b": 1}}.dig("a", "b")
 h.merge({"c": 3})
@@ -134,15 +135,17 @@ h.delete("a")               # returns the value, mutates
 h.slice(["a"]) / h.except(["a"])
 h.transform_values { |v| v * 10 }
 h.filter { |k, v| v > 1 }   # returns a hash
-h.map { |k, v| [k, v * 2] } # block must return [key, value]; result is a HASH
-h.values.map { |v| v * 2 }  # use this for an array result
+h.map { |k, v| [k, v * 2] } # pairs → a HASH
+h.map { |k, v| "#{k}=#{v}" } # anything else → an ARRAY (3.11.4+)
+h.values.map { |v| v * 2 }  # an array on every version
 h.each do |key, value|
   print("#{key}=#{value}")
 end
 h.to_json                   # "{\"a\":1,\"b\":2}"
 ```
 
-`h.map { |k, v| v * 2 }` (block not returning a pair) silently returns `{}`.
+Through 3.11.3 `h.map { |k, v| v * 2 }` (no pair) silently gave `{}`. On an empty
+hash `map` gives `{}`: use `h.values.map` where an array is required.
 
 ## JSON
 
@@ -150,6 +153,9 @@ h.to_json                   # "{\"a\":1,\"b\":2}"
 data = json_parse("{\"a\": [1, 2]}")    # or JSON.parse(...)
 json_stringify({"x": 1})                # or JSON.stringify(...), or {"x": 1}.to_json
 ```
+
+`JSON.parse` refuses a raw line break, tab or control character inside a string
+since 3.9.0, in request bodies too: write `\n`, `\t`.
 
 In views, `json_script(value)` emits JSON safe inside `<script>` (escapes `</`).
 
@@ -239,13 +245,13 @@ Spreadsheet.excel_sheets("book.xlsx")                  # {"Clients": [...], "Ven
 - Sheet names Excel refuses raise: empty, > 31 chars, `: \ / ? * [ ]`, a
   leading/trailing `'`, `History`, duplicates ignoring case. With a hash of
   sheets there is no third argument — put `columns` inside the sheet.
-- (unreleased on main) Every path is jailed like `File.*` under serve/jobs —
+- Since 2.43.4 every path is jailed like `File.*` under serve/jobs —
   `excel`, `excel_sheets`, `excel_write` too (before, they opened any path);
   outside the app root raises "… escapes the app-root jail", symlinks are not
   followed. `excel`/`excel_sheets` refuse a file over
   `SOLI_SPREADSHEET_MAX_BYTES` (50 MiB) or inflating past
   `SOLI_SPREADSHEET_MAX_INFLATED_BYTES` (512 MiB); a malformed file raises.
-  After 3.7.5 also past `SOLI_SPREADSHEET_MAX_CELLS` (10 million, blank cells
+  Since 3.8.0 also past `SOLI_SPREADSHEET_MAX_CELLS` (10 million, blank cells
   included): one value on the last row makes a huge grid.
 
 ## DateTime and Duration
@@ -295,7 +301,7 @@ compiled-size limit (Unicode classes) — prefer `[a-z0-9_]`.
 
 ```soli
 Crypto.sha256("hello")          # hex
-Crypto.sha256_base64(pdf_b64)   # hex SHA-256 of the decoded BYTES (= sha256sum of the file); Crypto.sha256 hashes text (unreleased)
+Crypto.sha256_base64(pdf_b64)   # hex SHA-256 of the decoded BYTES (= sha256sum of the file); Crypto.sha256 hashes text (since 2.39.0)
 Crypto.random_hex(16)           # 32 hex chars (CSPRNG)
 Crypto.random_token(16)
 uuid_v4()                       # 36-char UUID
@@ -313,7 +319,7 @@ token = JWT.sign({"user_id": 7, "sub": "u7"}, secret, {"expires_in": 3600})
 # raises ("JWT.sign() takes `iat` from the options, not the payload";
 # the jwt_sign alias still says jwt_sign() in that message).
 # asymmetric: {"algorithm": "RS256" | "ES256" | "EdDSA", "key": pem} with secret ""
-# (ES256 is NOT in 2.36.3 — unreleased on main: a P-256 key, PKCS#8 PEM to sign — Apple's .p8 —, public PEM to verify)
+# (ES256 since 2.37.0: a P-256 key, PKCS#8 PEM to sign — Apple's .p8 —, public PEM to verify)
 JWT.verify(token, secret)       # payload hash, or {"error": true, "message": ...}
                                 # (a non-string "sub" is dropped from the payload)
 JWT.verify(token, "", {"algorithm": "RS256", "key": pem, "audience": "client-id",
@@ -325,7 +331,7 @@ JWT.verify(token, "", {"algorithm": "RS256", "key": pem, "audience": "client-id"
 # fails "InvalidIssuedAt"; a bare base64 public key as an HMAC secret raises
 # (a heuristic: URL-safe base64, hex DER or a JWK get through). `leeway` is
 # 0..31536000 (raises above). `authorized_party` does not replace `audience`:
-# pass both. After 3.7.5 `subject` refuses a token that has no `sub`
+# pass both. Since 3.8.0 `subject` refuses a token that has no `sub`
 # (before, it verified).
 Markdown.to_html("# Hi")        # "<h1>Hi</h1>"
 # TOTP (since 2.36.3 for totp_secret / totp_step / qr_svg)
@@ -345,7 +351,7 @@ I18n.set_fallbacks({"ca": ["es"]}); I18n.locale_chain("ca")   # ["ca", "es", "en
 # restores the 2.x chain.
 # A locale file may set number.separator / number.delimiter /
 # number.currency.format ("{unit} {amount}") / date.format ("%d-%m-%Y"):
-# format_number(1234567.5, "nl") → "1.234.567,5" (main after 2.42.3)
+# format_number(1234567.5, "nl") → "1.234.567,5" (since 2.43.0)
 ```
 
 ### Certificates (`X509`)
@@ -353,7 +359,7 @@ I18n.set_fallbacks({"ca": ["es"]}); I18n.locale_chain("ca")   # ["ca", "es", "en
 ```soli
 X509.info(pem)                 # subject, issuer, not_after, days_left, dns_names…
 X509.fingerprint(pem)          # hex SHA-256 of the DER; X509.spki_pin(pem) for TLS pinning
-# Issue from a CA the app holds (unreleased on main): EC P-256 only, issuer key in PKCS#8
+# Issue from a CA the app holds (since 2.39.2): EC P-256 only, issuer key in PKCS#8
 # (`openssl pkcs8 -topk8 -nocrypt -in ca.key`; a SEC1 "EC PRIVATE KEY" is refused).
 id = X509.issue({"issuer_cert": ca_pem, "issuer_key": ca_key_pem,
   "subject": {"common_name": "Adèle Martin", "email": "a@x.fr", "country": "FR"},
@@ -362,7 +368,7 @@ id = X509.issue({"issuer_cert": ca_pem, "issuer_key": ca_key_pem,
 # with "chain": [ca_pem, root_pem]; one key per signer = eIDAS advanced signature.
 ```
 
-RSA signing (unreleased on main): `RsaKey.sign(private_pem, message, "sha256" | "sha512")`
+RSA signing (since 2.43.4): `RsaKey.sign(private_pem, message, "sha256" | "sha512")`
 returns a base64 RSASSA-PKCS1-v1_5 signature (`RsaKey.verify` checks it),
 computed by `ring` — blinded, constant time. Do not sign with
 `Crypto.modexp(em, key["d"], key["n"])`: it is not blinded and leaks `d` through
@@ -396,8 +402,16 @@ Saml.test_response({"private_key": pem, "issuer": idp, "acs_url": acs, "audience
   "name_id": "ada@example.com", "request_id": id, "attributes": {"groups": ["admin"]}})   # base64, for specs
 ```
 
+Encrypted assertions (3.11.0+): pass `private_key` (or `private_keys`, up to four)
+in `expected`; the result says `encrypted`. AES-GCM or CBC with RSA-OAEP; RSA 1.5
+stays refused, and the IdP must still sign. Single logout (3.11.0+):
+`Saml.logout_request`, `logout_response`, `verify_logout_request(raw_query(), …)`,
+`verify_logout_response`. In a spec, `test_response` takes
+`encryption_certificate`. The scaffold does both from `SAML_SP_PRIVATE_KEY`,
+`SAML_SP_CERTIFICATE` and `SAML_SINGLE_LOGOUT=on` (cli.md).
+
 `request_id` is required unless `allow_unsolicited: true`. Refused by name:
-encrypted assertions, ECDSA/PSS, SHA-384, SHA-1 (unless `allow_sha1: true`),
+an encrypted assertion without a key (any, through 3.10), ECDSA/PSS, SHA-384, SHA-1 (unless `allow_sha1: true`),
 an RSA certificate under 2048 bits, (after 2.38.0) a prefix bound to
 `""` or used undeclared, and (after 2.39.3) a document over 10,000 elements,
 64 distinct namespace prefixes or 30,000 namespace declarations, an
@@ -431,7 +445,7 @@ check = WebAuthn.verify_authentication(req["json"], {"challenge": challenge, "or
   "rp_id": "example.com", "public_key": passkey.public_key, "sign_count": passkey.sign_count})
 # check: credential_id, user_handle (the user_id string, nil if the authenticator sent none —
 #   for a username-less sign-in require check["user_handle"] == the passkey owner's id; or pass
-#   "user_handle" in expected: compared after 3.7.5, silently ignored before), sign_count, counter_regressed, flags
+#   "user_handle" in expected: compared since 3.8.0, silently ignored before), sign_count, counter_regressed, flags
 # errors read "WebAuthn.verify_authentication(): expected public_key is missing",
 # "...: origin mismatch (expected X, got Y)", "...: challenge mismatch", "...: signature is invalid"
 ```
@@ -457,7 +471,7 @@ hasenv("HOME")
 Under `soli serve`, file paths are jailed to the app directory; scripts and
 the test runner are not jailed. There is no `setenv`.
 
-## Path, Bytes, Zip (unreleased on main)
+## Path, Bytes, Zip (since 2.42.0)
 
 `Path` is a lexical `/` string. It does not touch the disk and it does not
 normalize `.` or `..`.
@@ -474,7 +488,8 @@ Path.extname("archive.tar.gz")   # ".gz"        (".gitignore" → "")
 `Bytes` is one binary value. `from_string` is UTF-8, `from_array` is `0..255`,
 `from_base64` is standard base64. `slice(start, end)` is exclusive. `to_string`
 raises when the bytes are not UTF-8. It does not change what `File`, `Image`,
-`HTTP` or `PDF` return.
+`HTTP` or `PDF` return. `raw_body()`, a response `body` and a binary WebSocket
+message are `Bytes` too (3.9.0+).
 
 ```soli
 hello = Bytes.from_string("hello")
@@ -517,12 +532,12 @@ HTTP.get(url, {"headers": {"Authorization": "Bearer x"}, "timeout": 5})
 - SSRF guard: loopback/private hosts are refused. To reach a local sidecar,
   allow it explicitly, e.g. `SOLI_HTTP_ALLOW_HOSTS=127.0.0.1:9090` in the
   environment, and use the literal host from that list in the URL. A name
-  (`billing.internal`) works after 3.7.5; before, only addresses did.
+  (`billing.internal`) works since 3.8.0; before, only addresses did.
 - A multipart part `{"path": …}` must be inside the app root under serve and in
-  jobs (after 3.7.5): copy the file in, or pass `"bytes"`.
-- `HTTP.parallel` items take byte arrays and multipart bodies after 3.7.5
+  jobs (since 3.8.0): copy the file in, or pass `"bytes"`.
+- `HTTP.parallel` items take byte arrays and multipart bodies since 3.8.0
   (before, such a body was sent empty).
-- `llm_generate` & co. give up after `SOLI_LLM_TIMEOUT_SECS` (600) after 3.7.5.
+- `llm_generate` & co. give up after `SOLI_LLM_TIMEOUT_SECS` (600) since 3.8.0.
 - Branch on status with `HTTP.request`; a `try` around `get_json` catches the
   whole error page as a string.
 - Response header names are lowercase. `response["headers"]["set-cookie"]` is
@@ -636,11 +651,14 @@ realtime_bus()                                   # {backend, connected, publishe
   `broadcast_room` (most recently joined room), `broadcast_channel`
   (`{"channel": "user:42", "message": payload}`, a named room), `close`, `track` / `untrack` /
   `set_presence` (Phoenix-style presence). Non-string payloads JSON-encode.
-- After 3.7.5 `router_websocket("/ws/room/:id", …)` matches and the segment is
+- Since 3.8.0 `router_websocket("/ws/room/:id", …)` matches and the segment is
   `event["params"]["id"]` (before, 404). A client that stops reading is closed
   after `SOLI_WS_SLOW_CLIENT_SECS` (10), or at 1024 messages / 8 MB waiting
   (before, it held up everyone's broadcast): reconnect in the browser's
   `onclose` and send the current state on `"connect"`.
+- A binary message reaches the handler as a `Bytes` (3.9.0+; dropped, or text,
+  before): `message.is_a?("Bytes")`. `send` and `Channel.send` take one. Messages
+  of one connection are handled one at a time, in order (3.9.0+).
 - `Channel.join` / `Channel.leave` (and `ws_join` / `ws_leave`) raise outside a
   WebSocket handler ("only works inside a WebSocket handler") — from an action,
   there is no "current" connection. Outside `soli serve` (script, spec,
@@ -693,7 +711,7 @@ realtime_bus()                                   # {backend, connected, publishe
   on the Soli the server runs, not on your local one.
 - Each Soli release pins one eui rev (`Cargo.toml`, `eui-score`): an app
   shipping the same engine to the browser as wasm must pin the same rev.
-- A score inside a PDF (unreleased, after 3.1.0): the EUI catalogue's
+- A score inside a PDF (since 3.2.0): the EUI catalogue's
   `score_pdf_images(src, {"width": 500, "alt": …})` returns template
   elements (SVG images, one per system) to splice into `content`:
   `[para] + score_pdf_images(src) + [para]`. `score_svg(src, opts)` is the
@@ -758,10 +776,10 @@ requeue it and workers cannot claim it.
 
 ## Not verified here (need services)
 
-`Cache.*` and `KV.*` need SoliKV (`Cache.set` failed without it; after 3.7.5
+`Cache.*` and `KV.*` need SoliKV (`Cache.set` failed without it; since 3.8.0
 `KV.set` raises on a ttl that is not a positive Int, `"3600"` included, instead
 of storing the key for ever);
-`RateLimiter`, `S3`, `Imap`, `embed`/`llm_generate` — see the app's
+`RateLimiter` (several processes: middleware-sessions-security.md), `S3`, `Imap`, `embed`/`llm_generate` — see the app's
 `docs/builtins.md`.
 
 ### Cron scheduling

@@ -1,4 +1,4 @@
-# Views and forms (verified on soli 2.28.2; rechecked on 2.36.3)
+# Views and forms (verified on soli 2.28.2; rechecked on 2.36.3, changes up to 3.12.0 on 3.12.0)
 
 Templates are ERB-style `.html.slv` files in `app/views/<controller>/<action>.html.slv`.
 Layout: `app/views/layouts/application.html.slv`, which outputs the page with
@@ -14,9 +14,10 @@ Layout: `app/views/layouts/application.html.slv`, which outputs the page with
 | `<%# comment %>` | dropped |
 | `-%>` | swallows the following newline |
 
-**Never wrap in `h()` or `attr()` inside `<%= %>`** — it escapes twice
-(`<%= h("<i>") %>` → `&amp;lt;i&amp;gt;`; `<%= attr("/a?x=1&y=2") %>` →
-`&amp;amp;`). `soli lint` flags it (`idiom/redundant-template-escape`).
+**Never wrap in `h()` inside `<%= %>`** — it escapes twice (`<%= h("<i>") %>` →
+`&amp;lt;i&amp;gt;`). `soli lint` flags it (`idiom/redundant-template-escape`).
+`<%= attr(x) %>` escapes once since 3.5.1, twice before; plain `<%= x %>` is
+right on every version.
 Untrusted HTML through `<%-` must go through `sanitize_html(...)` first
 (documented, not verified here).
 
@@ -25,12 +26,12 @@ Untrusted HTML through `<%-` must go through `sanitize_html(...)` first
 Controller `@fields` are readable as `@title` or bare `title` (verified both).
 Partials and layouts see them too. `@x ?? "fallback"` works for missing ones.
 
-In production (`soli serve` without `--dev`) views, and layouts since 2.47,
-compile to the VM; a template too small to gain from it, and one the VM fails
-on, render on the interpreter instead. `SOLI_ENGINE_LOG=1 soli serve .` names each
-one once on stderr with the reason (`[soli engine] view 'posts/_post.html.slv'
-renders on the interpreter: too small to gain from the VM`), and the view
-helpers that run there (`view helper 'x' runs on the interpreter: …`).
+Views, layouts and helpers run on the VM, in production and under `--dev`, since
+3.2.0 (before, small templates and the ones the VM refused ran on a second
+interpreter).
+
+A top-level `const PAGE_SIZE = 20` of a model or a service is read by its name in
+a view, a component and a LiveView template since 3.11.5 (before, nil).
 
 ## Control flow
 
@@ -42,6 +43,8 @@ helpers that run there (`view helper 'x' runs on the interpreter: …`).
 <% for item, i in @items %><li><%= i %>: <%= item %></li><% end %>
 
 <% @items.each do |item| %><li><%= item %></li><% end %>   <%# also works %>
+<% @totals.each do |name, sum| %><li><%= name %>: <%= sum %></li><% end %>   <%# a hash: 3.11.4+ %>
+<% @items.each_with_index do |item, i| %>…<% end %>  <% 3.times do |i| %>…<% end %>   <%# 3.11.5+ %>
 
 <% if @posts.length > 0 %>
   ...
@@ -51,6 +54,15 @@ helpers that run there (`view helper 'x' runs on the interpreter: …`).
 
 <% unless @missing %>...<% end %>
 ```
+
+- `<% for k, v in hash %>` is still a trap: `k` is the pair and `v` an index.
+- No other method opens a block of markup (`map`, `select`…: a 500 that says
+  so). Prepare the list first.
+- A whole `case`, `if`, `unless` or `try` in an output tag prints its value
+  (3.11.5+; before, "Expected expression"):
+  `<%= case @status when "paid" then "Paid" else "Pending" end %>`. An `if`
+  needs its own lines there; on one line, write a ternary.
+- A hash in `<%= %>` prints its text, escaped (3.11.4+; before, `[Hash]`).
 
 ## Partials
 
@@ -94,8 +106,9 @@ that render or call even when the name is a builtin's or a helper's: the next
 render's `h("<b>")` still escapes (verified on 2.29.4; up to 2.29.3 it
 replaced `h` for every later render on the worker).
 
-Model classes are **not** reachable from templates (`<%= Post.count %>` → 500).
-Compute in the controller and pass a value.
+Compute in the controller and pass a value. A model class is readable from a
+template (`<%= Post.count %>`, checked on 3.12.0; a 500 on older versions), but a
+query there is out of place.
 
 JSON for client JS:
 
@@ -127,7 +140,7 @@ Verified output:
   aria-invalid="true"`, `errors_for` emits `<span class="field-error-message">`
   (the bare message), `error_summary` a `<div class="form-errors"><ul>…</ul></div>`
   of full sentences naming the field ("Title can't be blank"; `_base` alone).
-  Since main after 2.42.3 — before, `error_summary` listed bare messages.
+  Since 2.43.0 — before, `error_summary` listed bare messages.
 - `f.label("title")` reads `models.<model>.attributes.title` from the locale
   files when the record is a model (verified served: `<label for="title">Titre</label>`).
 - `f.text_field("title", {"locale": "fr"})` on a translated field →
@@ -185,13 +198,13 @@ stays the render helper. `component("card", {"post": post, "cache": true})`
 memoizes the HTML in the KV cache under a key derived from the data (a record
 by its class and fields; its relations are not part of the key, so bound it
 with `"cache_ttl"`); `"cache": "name"` sets the key. Every key includes the
-active locale. After 3.7.5 it includes the tenant too, and a derived key follows
+active locale. Since 3.8.0 it includes the tenant too, and a derived key follows
 the controller `@ivars` the component reads; a component that reads the request
 (session, cookie, `params`) is not kept. A named key says the HTML is the same
 for everybody: `"cart-#{current_user.id}"` when it is not. **Through 3.7.5 a
 cached component could show one visitor's HTML to another.**
 
-Component blocks after 3.7.5: `<%= yield %>` without a block writes only the
+Component blocks since 3.8.0: `<%= yield %>` without a block writes only the
 `"content"` it was passed, escaped (before, it wrote the controller's `@content`
 as raw markup: an XSS). A named slot belongs to its own component and is empty
 when not filled (before, a 500); `content_for?("header")` tells. Blocks nest in
