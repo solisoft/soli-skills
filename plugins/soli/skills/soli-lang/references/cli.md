@@ -87,9 +87,10 @@ soli serve . -d                     # daemonize (soli.pid / soli.log)
   block. `SOLI_WORKER_CONCURRENCY` (default 32) caps requests per worker.
 - Speed settings, Linux, production: measure your own routes before keeping one.
   `SOLI_WORKER_IO=1` (3.11.1+) lets each worker read its own connections: short
-  requests cost less. `SOLI_NET_RUNTIMES=N` (3.10.0+), at half the workers, can
-  shorten the slowest requests when workers fill the processors. Leave both unset
-  otherwise. `SOLI_HTTP_QUEUE_TIMEOUT_MS=250` (3.8.0+) answers 503 instead of
+  requests cost less, the slowest ones can take longer. Before 3.12.1 it made
+  WebSockets several times slower. `SOLI_NET_RUNTIMES=N` (3.10.0+), at half the
+  workers, can shorten the slowest requests when workers fill the processors.
+  Leave both unset otherwise. `SOLI_HTTP_QUEUE_TIMEOUT_MS=250` (3.8.0+) answers 503 instead of
   queueing longer.
 - `soli perf --live 5011` (3.8.0+) reads a running server's metrics: slow routes,
   queue pressure, failing dependencies.

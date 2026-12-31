@@ -173,7 +173,8 @@ CSRF gate, as for any other request.
 - `redirect("https://example.com")` raises (500) — local paths only;
   `redirect_external(url)` for a trusted address of yours.
 - HTTPS without a proxy (3.9.0+): `SOLI_TLS_CERT` and `SOLI_TLS_KEY` (PEM files),
-  `SOLI_TLS_PORT` to keep plain HTTP on the main port.
+  `SOLI_TLS_PORT` to keep plain HTTP on the main port. Since 3.12.1 it takes
+  several ports (`8443,9443`), and `SOLI_HTTP_PORTS=80,8082` adds plain ones.
 - `halt(403, "…")` → 403 text/plain.
 - Uncaught `DomainError` subclass → 422.
 - `HTTP.*` refuses loopback/private hosts (SSRF guard); allow a sidecar with
