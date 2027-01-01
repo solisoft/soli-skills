@@ -95,6 +95,9 @@ soli serve . -d                     # daemonize (soli.pid / soli.log)
 - `soli perf --live 5011` (3.8.0+) reads a running server's metrics: slow routes,
   queue pressure, failing dependencies.
 - `@zeus` blocks: `soli zeus build` before a production start (language.md).
+- Slow loop over numbers or text: `soli zeus suggest [path]` (3.13.0+) names the
+  functions worth compiling and what to write; `--profile FILE.folded` orders them
+  by the time of a profiled script, `--all` adds the weak ones, `--json` for tools.
 
 Default port 5011. Under `--dev` a changed `before_action` applies at the next
 request. A hook is a function written in place (`fn(req) { … }`, `fn(req) … end`,
@@ -591,4 +594,6 @@ soli graph forget <key>
   questions that share words under **Asked before**.
 - Keyword mode (no embedding key) matches substrings of names: "publish"
   finds `Post#publish`, "publishing" does not.
-- `soli agent` exposes the same as the `graph` and `graph_note` tools.
+- `soli agent` exposes the same as the `graph` and `graph_note` tools. Its
+  `zeus_suggest` tool (3.13.0+; `file`, `limit`) is `soli zeus suggest` with the
+  time of the dev server's last requests.

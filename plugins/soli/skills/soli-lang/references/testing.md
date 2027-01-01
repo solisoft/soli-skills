@@ -102,7 +102,7 @@ row in the report, `│ `-prefixed, once the suite ends (since 2.43.1; before,
 it was dropped).
 
 A typed function runs on the VM here, never as machine code: do not measure speed
-in a spec. A `@zeus{ … }` block is compiled (needs `zeus` and `clang` in CI); a
+in a spec. A `@zeus{ … }` block is compiled (needs `clang` in CI, and `zeus` before 3.13.0); a
 library opened by `Zeus.load` is not: build it first.
 
 ## DSL

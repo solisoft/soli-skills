@@ -824,6 +824,13 @@ is loaded if every parameter and the return value are annotated `Int`, `Float`,
 or writes such arrays. Nothing to turn on. In scripts since 2.11.1, methods and
 arrays since 3.11.4, `static def` and `soli serve` since 3.11.6.
 
+**Ask which functions are worth it (3.13.0+)**: `soli zeus suggest` reads the app
+and lists two kinds: **types** (annotate it, Soli compiles it) and **zeus** (move the
+loop to a block), each with its place and the signature to write. Under
+`serve --dev`, `/__soli/zeus` and the `zeus_suggest` tool of `soli agent` add the
+time of the last requests: use the app first, then ask. It reads code, so it can
+propose a loop that hardly runs: measure before and after.
+
 ```soli
 class Checksum
   static def adler(bytes: Int[]) -> Int
@@ -863,8 +870,11 @@ TextTools = @zeus{
 TextTools.count_lines("a\nb\n")   # 2
 ```
 
-- Needs `zeus` and `clang` where it is compiled: scripts, `soli test` and
-  `serve --dev` compile on the spot. **Production does not compile**: run
+- Needs `clang` 16+ where it is compiled: scripts, `soli test` and `serve --dev`
+  compile on the spot. Soli downloads the Zeus compiler itself since 3.13.0
+  (`soli zeus install` gets it ahead, for an image or CI; `SOLI_ZEUS_DOWNLOAD=0`
+  refuses); before, or on an Intel Mac, `zeus` must be on the `PATH`.
+- **Production does not compile**: run
   `soli zeus build` on the server's system and processor family and deploy
   `native/zeus`, or the server refuses to start. `soli build` does it itself.
 - Not in a view (put it in a service). `_name` functions are private to the block.
